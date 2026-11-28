@@ -1,4 +1,4 @@
-//! UniRust — Pure Rust Vietnamese Input Method Library
+//! TelexRS — Pure Rust Vietnamese Input Method Library
 
 pub mod engine;
 pub mod hook;
@@ -22,8 +22,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use hook::{install_keyboard_hook, uninstall_keyboard_hook};
 use tray::{TrayIcon, WM_APP_TRAY_MSG};
 
-const CLASS_NAME: &windows::core::PCWSTR = &w!("UniRustMainWnd");
-const MUTEX_NAME: &windows::core::PCWSTR = &w!("Global\\UniRust_SingleInstance");
+const CLASS_NAME: &windows::core::PCWSTR = &w!("TelexRSMainWnd");
+const MUTEX_NAME: &windows::core::PCWSTR = &w!("Global\\TelexRS_SingleInstance");
 
 const TRIM_TIMER_ID: usize = 1001;
 const TRIM_DELAY_MS: u32 = 2500;
@@ -38,8 +38,8 @@ pub fn run() -> windows::core::Result<()> {
         if GetLastError() == ERROR_ALREADY_EXISTS {
             MessageBoxW(
                 None,
-                w!("UniRust is already running.\nCheck the system tray icon at the bottom-right."),
-                w!("UniRust"),
+                w!("TelexRS is already running.\nCheck the system tray icon at the bottom-right."),
+                w!("TelexRS"),
                 MB_OK | MB_ICONINFORMATION,
             );
             return Ok(());
@@ -66,7 +66,7 @@ pub fn run() -> windows::core::Result<()> {
         let hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             *CLASS_NAME,
-            w!("UniRust Background Window"),
+            w!("TelexRS Background Window"),
             WINDOW_STYLE(0),
             0,
             0,

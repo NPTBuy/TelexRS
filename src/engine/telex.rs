@@ -37,12 +37,16 @@ pub struct WordSnapshot {
     pub tone: Tone,
     pub(crate) last_modifier: LastModifier,
     pub current_display: String,
+    pub keystrokes: Vec<(char, bool)>,
+    pub is_non_vietnamese: bool,
 }
 
 #[derive(Debug, Clone)]
 pub struct TelexEngine {
     /// Raw characters of the syllable: (char, is_uppercase)
     pub raw_chars: Vec<(char, bool)>,
+    /// Keystrokes typed for the current word: (char, is_uppercase)
+    pub keystrokes: Vec<(char, bool)>,
     /// Active tone applied to this syllable
     pub tone: Tone,
     /// Last applied modifier (for single-key undo on repeat)
@@ -53,6 +57,8 @@ pub struct TelexEngine {
     pub history: Vec<WordSnapshot>,
     /// Track consecutive trailing separators (e.g. spaces) after committed words
     pub trailing_separators: usize,
+    /// Flag indicating the current word is locked as non-Vietnamese (raw/English)
+    pub is_non_vietnamese: bool,
 }
 
 impl Default for TelexEngine {
@@ -65,20 +71,24 @@ impl TelexEngine {
     pub fn new() -> Self {
         Self {
             raw_chars: Vec::with_capacity(24),
+            keystrokes: Vec::with_capacity(24),
             tone: Tone::None,
             last_modifier: LastModifier::None,
             current_display: String::with_capacity(32),
             history: Vec::with_capacity(8),
             trailing_separators: 0,
+            is_non_vietnamese: false,
         }
     }
 
     /// Reset active syllable buffer cleanly (does not clear history stack)
     pub fn reset(&mut self) {
         self.raw_chars.clear();
+        self.keystrokes.clear();
         self.tone = Tone::None;
         self.last_modifier = LastModifier::None;
         self.current_display.clear();
+        self.is_non_vietnamese = false;
     }
 
     /// Hard reset: clear both active syllable buffer AND entire history stack
@@ -90,7 +100,7 @@ impl TelexEngine {
 
     /// Commit the current word buffer into the word history stack (capped at 8)
     pub fn commit_current_word(&mut self) {
-        if !self.raw_chars.is_empty() {
+        if !self.raw_chars.is_empty() || !self.keystrokes.is_empty() {
             if self.history.len() >= 8 {
                 self.history.remove(0);
             }
@@ -99,6 +109,8 @@ impl TelexEngine {
                 tone: self.tone,
                 last_modifier: self.last_modifier,
                 current_display: self.current_display.clone(),
+                keystrokes: self.keystrokes.clone(),
+                is_non_vietnamese: self.is_non_vietnamese,
             });
             self.reset();
             self.trailing_separators = 1;
@@ -116,21 +128,232 @@ impl TelexEngine {
         self.raw_chars.iter().any(|&(c, _)| c == 'z' || c == 'Z')
     }
 
+    /// Check if current keystrokes represent camelCase or PascalCase
+    /// (an uppercase letter appearing after at least one lowercase letter)
+    #[inline]
+    pub fn has_camel_or_pascal_case(&self) -> bool {
+        let mut seen_lower = false;
+        for &(_, is_upper) in &self.keystrokes {
+            if !is_upper {
+                seen_lower = true;
+            } else if seen_lower {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Check if word starts with foreign initial consonants
+    /// - Single invalid consonants: 'f', 'j', 'z'
+    /// - Invalid 2-letter clusters: anything other than ch, gh, gi, kh, nh, ng, ph, qu, th, tr, dd
+    /// - Invalid 3-letter clusters: anything other than ngh
+    /// - 4+ initial consonants
+    pub fn has_foreign_initial_consonants(&self) -> bool {
+        let chars: Vec<char> = self.raw_chars.iter().map(|&(c, _)| c).collect();
+        let vowel_pos = chars.iter().position(|&c| is_vowel_char(c));
+        let initial_len = match vowel_pos {
+            Some(pos) => pos,
+            None => chars.len(),
+        };
+
+        if initial_len == 0 {
+            return false;
+        }
+
+        let initials = &chars[..initial_len];
+
+        // 1 initial consonant
+        if initials.len() == 1 {
+            let c = initials[0];
+            return c == 'f' || c == 'j' || c == 'z';
+        }
+
+        // 2 initial consonants
+        if initials.len() == 2 {
+            let s: String = initials.iter().collect();
+            return !matches!(
+                s.as_str(),
+                "ch" | "gh" | "gi" | "kh" | "nh" | "ng" | "ph" | "qu" | "th" | "tr" | "dd"
+            );
+        }
+
+        // 3 initial consonants
+        if initials.len() == 3 {
+            let s: String = initials.iter().collect();
+            return s != "ngh";
+        }
+
+        // 4+ initial consonants
+        true
+    }
+
+    /// Check if active syllable buffer violates Vietnamese syllable structure:
+    /// 1. Tone followed by a vowel (e.g. 'cá' + 'e' -> 'case', 'mỏ' + 'e' -> 'more', 'sà' + 'e' -> 'safe')
+    /// 2. English '-st' and '-xt' endings in keystrokes (e.g. 'post', 'test', 'cost', 'list', 'must', 'best', 'last', 'rest', 'text', 'next')
+    /// 3. Stop consonants with Grave, Hook, or Tilde (phonetically invalid in Vietnamese)
+    /// 4. V-C-V pattern in raw_chars (monosyllabic violation: vowel after post-vowel consonant)
+    /// 5. Invalid final consonants or consonant clusters in raw_chars
+    pub fn has_invalid_syllable_structure(&self) -> bool {
+        if self.raw_chars.is_empty() {
+            return false;
+        }
+
+        // 1. Check if a tone is active and a vowel was just typed (e.g. 'cá' + 'e', 'mỏ' + 'e')
+        // Exception: circumflex modifier on identical vowel (e.g. 'đé' + 'e' -> 'đế')
+        if self.tone != Tone::None && !matches!(self.last_modifier, LastModifier::Circumflex { .. }) {
+            if let Some(&(last_c, _)) = self.keystrokes.last() {
+                if is_vowel_char(last_c) {
+                    return true;
+                }
+            }
+        }
+
+        // 2. Check English '-st' and '-xt' endings in keystrokes
+        // e.g. 'post', 'test', 'cost', 'list', 'must', 'best', 'last', 'rest', 'text', 'next'
+        if self.keystrokes.len() >= 3 {
+            let len = self.keystrokes.len();
+            let c_prev = self.keystrokes[len - 2].0;
+            let c_last = self.keystrokes[len - 1].0;
+            if (c_prev == 's' || c_prev == 'x') && c_last == 't' {
+                // Preceded by a vowel
+                if self.keystrokes[..len - 2].iter().any(|&(c, _)| is_vowel_char(c)) {
+                    return true;
+                }
+            }
+        }
+
+        // 3. Stop consonants (c, ch, p, t) can NEVER have Tilde (~), Grave (`), or Hook (?)
+        // (e.g. 'text' typed with 'x' then 't' produces 'tẽt' which is phonetically impossible)
+        if self.ends_with_stop_consonant()
+            && (self.tone == Tone::Tilde || self.tone == Tone::Grave || self.tone == Tone::Hook)
+        {
+            return true;
+        }
+
+        // 4. Check V-C-V pattern in raw_chars
+        // In Vietnamese, all vowels in a syllable must be contiguous.
+        // Once a consonant appears after a vowel, there can NEVER be another vowel.
+        let mut first_vowel_seen = false;
+        let mut consonant_after_vowel_seen = false;
+
+        for &(c, _) in &self.raw_chars {
+            let is_v = is_vowel_char(c);
+            if !first_vowel_seen {
+                if is_v {
+                    first_vowel_seen = true;
+                }
+            } else if !consonant_after_vowel_seen {
+                if !is_v {
+                    consonant_after_vowel_seen = true;
+                }
+            } else {
+                if is_v {
+                    // Vowel after post-vowel consonant in raw_chars (e.g. 'code', 'time', 'name', 'data')
+                    return true;
+                }
+            }
+        }
+
+        // 5. Check invalid final consonants in raw_chars
+        if let Some(last_vowel_pos) = self.raw_chars.iter().rposition(|&(c, _)| is_vowel_char(c)) {
+            let finals = &self.raw_chars[last_vowel_pos + 1..];
+
+            if finals.len() == 1 {
+                let fc = finals[0].0;
+                let is_valid_single = match fc {
+                    'c' | 'm' | 'n' | 'p' | 't' => true,
+                    'k' => {
+                        // Allow 'k' only for đắk / dak / đak
+                        self.raw_chars.len() >= 3
+                            && (self.raw_chars[0].0 == 'đ' || self.raw_chars[0].0 == 'd')
+                            && (self.raw_chars[1].0 == 'a' || self.raw_chars[1].0 == 'ă')
+                    }
+                    _ => false,
+                };
+
+                if !is_valid_single {
+                    return true;
+                }
+            } else if finals.len() == 2 {
+                let c0 = finals[0].0;
+                let c1 = finals[1].0;
+                let is_valid_pair = (c0 == 'c' && c1 == 'h')
+                    || (c0 == 'n' && c1 == 'g')
+                    || (c0 == 'n' && c1 == 'h');
+
+                if !is_valid_pair {
+                    return true;
+                }
+            } else if finals.len() >= 3 {
+                return true;
+            }
+        }
+
+        false
+    }
+
+    /// Trigger retroactive rollback to raw keystrokes and lock word as non-Vietnamese
+    fn trigger_rollback(&mut self) -> EngineAction {
+        self.is_non_vietnamese = true;
+        self.tone = Tone::None;
+        self.last_modifier = LastModifier::None;
+        self.raw_chars = self.keystrokes.clone();
+        let raw_str = self.rebuild_raw_string();
+        let action = self.compute_action(&raw_str, true);
+        self.current_display = raw_str;
+        action
+    }
+
+    /// Post-process an applied transformation: if it resulted in an invalid syllable structure, rollback!
+    fn post_process_transform(&mut self, action: EngineAction) -> EngineAction {
+        if self.has_invalid_syllable_structure() {
+            return self.trigger_rollback();
+        }
+        action
+    }
+
+    /// Rebuild string from exact raw keystrokes
+    pub fn rebuild_raw_string(&self) -> String {
+        self.keystrokes
+            .iter()
+            .map(|&(c, up)| if up { to_vietnamese_uppercase(c) } else { c })
+            .collect()
+    }
+
     /// Handle Backspace key: Smart Backspace Popping
     /// - If active syllable buffer is non-empty: pop last rendered character / raw keystroke, re-evaluate display.
     /// - If active syllable buffer is empty and history is non-empty: pop most recent word from history back into active buffer.
     pub fn backspace(&mut self) {
+        if !self.keystrokes.is_empty() {
+            self.keystrokes.pop();
+        }
         if !self.raw_chars.is_empty() {
             self.raw_chars.pop();
             self.last_modifier = LastModifier::None;
             if self.raw_chars.is_empty() {
                 self.tone = Tone::None;
                 self.current_display.clear();
+                self.is_non_vietnamese = false;
             } else {
                 if !self.raw_chars.iter().any(|&(c, _)| is_vowel_char(c)) {
                     self.tone = Tone::None;
                 }
-                self.current_display = self.rebuild_display();
+                if self.is_non_vietnamese {
+                    // Re-evaluate if remaining word is still non-Vietnamese
+                    let still_foreign = self.has_camel_or_pascal_case()
+                        || self.has_literal_z()
+                        || self.has_foreign_initial_consonants()
+                        || self.has_invalid_syllable_structure();
+
+                    self.is_non_vietnamese = still_foreign;
+                    if self.is_non_vietnamese {
+                        self.current_display = self.rebuild_raw_string();
+                    } else {
+                        self.current_display = self.rebuild_display();
+                    }
+                } else {
+                    self.current_display = self.rebuild_display();
+                }
             }
         } else if !self.history.is_empty() {
             if self.trailing_separators > 1 {
@@ -142,6 +365,8 @@ impl TelexEngine {
                     self.tone = last_word.tone;
                     self.last_modifier = last_word.last_modifier;
                     self.current_display = last_word.current_display;
+                    self.keystrokes = last_word.keystrokes;
+                    self.is_non_vietnamese = last_word.is_non_vietnamese;
                 }
             }
         } else {
@@ -170,44 +395,55 @@ impl TelexEngine {
 
         // 1. Check double-key undo for immediate repeat of modifier
         if let Some(action) = self.try_undo_repeat(lower, is_upper) {
+            self.keystrokes.push((lower, is_upper));
             return action;
         }
 
-        // 2. If active word already contains a literal 'z', mark as non-Vietnamese:
-        // Skip all subsequent Telex transforms (no tones, no circumflex, no horn/breve, no stroke-d)
-        // so English words like 'razer', 'azure', 'size', 'crazy', 'frozen', 'pizza', 'buzz'
-        // are typed cleanly without unintended transformations.
-        if self.has_literal_z() {
+        // 2. Record keystroke
+        self.keystrokes.push((lower, is_upper));
+
+        // 3. Check camelCase or PascalCase (e.g. isOmnibox, userId, getData, PascalCase)
+        if is_upper && self.has_camel_or_pascal_case() {
+            return self.trigger_rollback();
+        }
+
+        // 4. If already marked as non-Vietnamese, pass-through raw
+        if self.is_non_vietnamese || self.has_literal_z() {
             self.raw_chars.push((lower, is_upper));
             self.last_modifier = LastModifier::None;
-            let new_display = self.rebuild_display();
+            let new_display = self.rebuild_raw_string();
             let action = self.compute_action(&new_display, false);
             self.current_display = new_display;
             return action;
         }
 
-        // 3. Check 'd' stroke: 'd' + 'd' -> 'đ'
+        // 5. Check foreign initial consonants (e.g. f, j, z, or clusters cl, pr, st, str, sw...)
+        if self.has_foreign_initial_consonants() {
+            return self.trigger_rollback();
+        }
+
+        // 6. Check 'd' stroke: 'd' + 'd' -> 'đ'
         if lower == 'd' {
             if let Some(action) = self.try_stroke_d(is_upper) {
-                return action;
+                return self.post_process_transform(action);
             }
         }
 
-        // 3. Check vowel circumflex: 'aa' -> 'â', 'ee' -> 'ê', 'oo' -> 'ô'
+        // 7. Check vowel circumflex: 'aa' -> 'â', 'ee' -> 'ê', 'oo' -> 'ô'
         if lower == 'a' || lower == 'e' || lower == 'o' {
             if let Some(action) = self.try_circumflex(lower, is_upper) {
-                return action;
+                return self.post_process_transform(action);
             }
         }
 
-        // 4. Check horn / breve ('w')
+        // 8. Check horn / breve ('w')
         if lower == 'w' {
             if let Some(action) = self.try_horn_breve(is_upper) {
-                return action;
+                return self.post_process_transform(action);
             }
         }
 
-        // 5. Check tone keys: 's', 'f', 'r', 'x', 'j', 'z'
+        // 9. Check tone keys: 's', 'f', 'r', 'x', 'j', 'z'
         let tone = match lower {
             's' => Some(Tone::Acute),
             'f' => Some(Tone::Grave),
@@ -220,13 +456,20 @@ impl TelexEngine {
 
         if let Some(target_tone) = tone {
             if let Some(action) = self.try_apply_tone(target_tone) {
-                return action;
+                return self.post_process_transform(action);
             }
         }
 
-        // Default: append character to word buffer
+        // 10. Default: append character to word buffer
         self.raw_chars.push((lower, is_upper));
         self.last_modifier = LastModifier::None;
+
+        // Check if appending this character resulted in an invalid syllable structure
+        // (e.g. V-C-V as in 'case', 'more', 'code', 'time', or invalid final consonant as in 'build', 'bug', 'web')
+        if self.has_invalid_syllable_structure() {
+            return self.trigger_rollback();
+        }
+
         let new_display = self.rebuild_display();
         let action = self.compute_action(&new_display, false);
         self.current_display = new_display;
@@ -342,6 +585,17 @@ impl TelexEngine {
         for i in (0..self.raw_chars.len()).rev() {
             let (c, up) = self.raw_chars[i];
             if c == lower {
+                // If there are consonants after this vowel, delayed circumflex is only valid
+                // if this vowel is part of a compound diphthong/triphthong (e.g. 'ua' in 'tuần', 'ie' in 'tiếng'/'việt', 'uye' in 'duyệt').
+                // Single vowels across consonants (e.g. 'a' across 't' in 'data') are English words.
+                if i < self.raw_chars.len() - 1 {
+                    let has_adjacent_vowel = (i > 0 && is_vowel_char(self.raw_chars[i - 1].0))
+                        || (i + 1 < self.raw_chars.len() && is_vowel_char(self.raw_chars[i + 1].0));
+                    if !has_adjacent_vowel {
+                        return None;
+                    }
+                }
+
                 self.raw_chars[i] = (modified_char, up || is_upper);
                 self.last_modifier = LastModifier::Circumflex { idx: i, orig_char: lower };
 
@@ -483,22 +737,7 @@ impl TelexEngine {
             }
         }
 
-        // 5. Standalone 'w' after consonant (e.g. 'tw' -> 'tư', 'sw' -> 'sư')
-        // If preceded by a vowel that does not combine with 'w' (e.g. 'e', 'i', 'y' as in 'new', 'view'),
-        // do not map 'w' to 'ư' (preserves English words).
-        if let Some(&(last_c, _)) = self.raw_chars.last() {
-            if is_vowel_char(last_c) {
-                return None;
-            }
-        }
-
-        let idx = self.raw_chars.len();
-        self.raw_chars.push(('ư', is_upper));
-        self.last_modifier = LastModifier::HornWStandalone { idx };
-        let new_display = self.rebuild_display();
-        let action = self.compute_action(&new_display, true);
-        self.current_display = new_display;
-        Some(action)
+        None
     }
 
     /// Find index pair of two adjacent vowels in raw_chars
@@ -1191,5 +1430,183 @@ mod tests {
         }
         assert_eq!(output, "rá");
         assert_eq!(engine.current_display, "rá");
+    }
+
+    #[test]
+    fn test_smart_english_foreign_initials() {
+        // Foreign single initials
+        assert_eq!(type_word("fix"), "fix");
+        assert_eq!(type_word("file"), "file");
+        assert_eq!(type_word("format"), "format");
+        assert_eq!(type_word("json"), "json");
+        assert_eq!(type_word("java"), "java");
+        assert_eq!(type_word("zero"), "zero");
+
+        // Foreign 2-letter and 3-letter initial clusters
+        assert_eq!(type_word("class"), "class");
+        assert_eq!(type_word("clear"), "clear");
+        assert_eq!(type_word("client"), "client");
+        assert_eq!(type_word("print"), "print");
+        assert_eq!(type_word("process"), "process");
+        assert_eq!(type_word("project"), "project");
+        assert_eq!(type_word("program"), "program");
+        assert_eq!(type_word("smart"), "smart");
+        assert_eq!(type_word("small"), "small");
+        assert_eq!(type_word("smile"), "smile");
+        assert_eq!(type_word("string"), "string");
+        assert_eq!(type_word("struct"), "struct");
+        assert_eq!(type_word("switch"), "switch");
+        assert_eq!(type_word("swap"), "swap");
+        assert_eq!(type_word("flag"), "flag");
+        assert_eq!(type_word("from"), "from");
+        assert_eq!(type_word("free"), "free");
+        assert_eq!(type_word("drop"), "drop");
+        assert_eq!(type_word("drive"), "drive");
+        assert_eq!(type_word("browser"), "browser");
+        assert_eq!(type_word("break"), "break");
+        assert_eq!(type_word("global"), "global");
+        assert_eq!(type_word("group"), "group");
+        assert_eq!(type_word("scale"), "scale");
+        assert_eq!(type_word("scope"), "scope");
+        assert_eq!(type_word("scan"), "scan");
+        assert_eq!(type_word("skip"), "skip");
+        assert_eq!(type_word("sleep"), "sleep");
+        assert_eq!(type_word("space"), "space");
+        assert_eq!(type_word("split"), "split");
+        assert_eq!(type_word("spring"), "spring");
+        assert_eq!(type_word("write"), "write");
+        assert_eq!(type_word("white"), "white");
+        assert_eq!(type_word("what"), "what");
+    }
+
+    #[test]
+    fn test_smart_english_vcv_retroactive_rollback() {
+        // Words that start like Vietnamese vowels/tones but turn out to be English (V-C-V pattern)
+        assert_eq!(type_word("case"), "case");
+        assert_eq!(type_word("more"), "more");
+        assert_eq!(type_word("data"), "data");
+        assert_eq!(type_word("code"), "code");
+        assert_eq!(type_word("time"), "time");
+        assert_eq!(type_word("name"), "name");
+        assert_eq!(type_word("home"), "home");
+        assert_eq!(type_word("some"), "some");
+        assert_eq!(type_word("make"), "make");
+        assert_eq!(type_word("safe"), "safe");
+        assert_eq!(type_word("page"), "page");
+        assert_eq!(type_word("line"), "line");
+        assert_eq!(type_word("user"), "user");
+        assert_eq!(type_word("rule"), "rule");
+        assert_eq!(type_word("type"), "type");
+        assert_eq!(type_word("auto"), "auto");
+        assert_eq!(type_word("menu"), "menu");
+        assert_eq!(type_word("unit"), "unit");
+        assert_eq!(type_word("edit"), "edit");
+        assert_eq!(type_word("open"), "open");
+    }
+
+    #[test]
+    fn test_smart_english_invalid_final_consonants() {
+        // Words ending in invalid single consonants
+        assert_eq!(type_word("build"), "build");
+        assert_eq!(type_word("bug"), "bug");
+        assert_eq!(type_word("web"), "web");
+        assert_eq!(type_word("dev"), "dev");
+        assert_eq!(type_word("cool"), "cool");
+        assert_eq!(type_word("real"), "real");
+        assert_eq!(type_word("club"), "club");
+
+        // Words ending in invalid consonant clusters
+        assert_eq!(type_word("post"), "post");
+        assert_eq!(type_word("test"), "test");
+        assert_eq!(type_word("cost"), "cost");
+        assert_eq!(type_word("list"), "list");
+        assert_eq!(type_word("must"), "must");
+        assert_eq!(type_word("best"), "best");
+        assert_eq!(type_word("last"), "last");
+        assert_eq!(type_word("rest"), "rest");
+        assert_eq!(type_word("check"), "check");
+        assert_eq!(type_word("back"), "back");
+        assert_eq!(type_word("and"), "and");
+        assert_eq!(type_word("end"), "end");
+        assert_eq!(type_word("send"), "send");
+        assert_eq!(type_word("card"), "card");
+        assert_eq!(type_word("hard"), "hard");
+        assert_eq!(type_word("react"), "react");
+        assert_eq!(type_word("text"), "text");
+        assert_eq!(type_word("next"), "next");
+    }
+
+    #[test]
+    fn test_smart_english_vietnamese_contrast_preserved() {
+        // Vietnamese words typed with standard tone keys at the end
+        assert_eq!(type_word("cats"), "cát");
+        assert_eq!(type_word("bats"), "bát");
+        assert_eq!(type_word("batj"), "bạt");
+        assert_eq!(type_word("cots"), "cót");
+        assert_eq!(type_word("tets"), "tét");
+        assert_eq!(type_word("lats"), "lát");
+        assert_eq!(type_word("lits"), "lít");
+        assert_eq!(type_word("bets"), "bét");
+        assert_eq!(type_word("rets"), "rét");
+        assert_eq!(type_word("ddakws"), "đắk");
+        assert_eq!(type_word("thichs"), "thích");
+        assert_eq!(type_word("banhs"), "bánh");
+        assert_eq!(type_word("bungj"), "bụng");
+    }
+
+    #[test]
+    fn test_smart_english_camel_and_pascal_case() {
+        assert_eq!(type_word("isOmnibox"), "isOmnibox");
+        assert_eq!(type_word("userId"), "userId");
+        assert_eq!(type_word("getData"), "getData");
+        assert_eq!(type_word("PascalCase"), "PascalCase");
+        assert_eq!(type_word("firstName"), "firstName");
+        assert_eq!(type_word("xmlHttpRequest"), "xmlHttpRequest");
+    }
+
+    #[test]
+    fn test_smart_english_backspace_handling() {
+        let mut engine = TelexEngine::new();
+        let mut output = String::new();
+
+        // 1. Type "case" -> should be "case"
+        for ch in "case".chars() {
+            match engine.process_char(ch) {
+                EngineAction::PassThrough => output.push(ch),
+                EngineAction::Transform { delete_count, replacement } => {
+                    for _ in 0..delete_count { output.pop(); }
+                    output.push_str(&replacement);
+                }
+                EngineAction::Reset => output.push(ch),
+            }
+        }
+        assert_eq!(output, "case");
+        assert_eq!(engine.current_display, "case");
+        assert!(engine.is_non_vietnamese);
+
+        // 2. Press Backspace -> "case" becomes "cas"
+        output.pop();
+        engine.backspace();
+        assert_eq!(output, "cas");
+        assert_eq!(engine.current_display, "cas");
+
+        // 3. Press Backspace again -> "cas" becomes "ca"
+        output.pop();
+        engine.backspace();
+        assert_eq!(output, "ca");
+        assert_eq!(engine.current_display, "ca");
+        assert!(!engine.is_non_vietnamese); // Re-evaluated to valid Vietnamese!
+
+        // 4. Type 's' -> "ca" + 's' transforms to "cá"!
+        match engine.process_char('s') {
+            EngineAction::PassThrough => output.push('s'),
+            EngineAction::Transform { delete_count, replacement } => {
+                for _ in 0..delete_count { output.pop(); }
+                output.push_str(&replacement);
+            }
+            EngineAction::Reset => output.push('s'),
+        }
+        assert_eq!(output, "cá");
+        assert_eq!(engine.current_display, "cá");
     }
 }

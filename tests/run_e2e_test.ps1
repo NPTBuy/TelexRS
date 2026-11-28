@@ -5,7 +5,7 @@
 #>
 
 param(
-    [string]$BinaryPath = "d:\REA\target\release\unirust.exe",
+    [string]$BinaryPath = "$PSScriptRoot\..\target\release\telexrs.exe",
     [int]$Port = 8989
 )
 
@@ -15,8 +15,8 @@ Write-Host "==========================================================" -Foregro
 Write-Host "   UniRush / UniKey-rs Fast-Typing E2E Automated Test    " -ForegroundColor Cyan
 Write-Host "==========================================================" -ForegroundColor Cyan
 
-# 1. Stop any previously running unirust or unikey-rs instances
-Get-Process -Name "unirust", "unikey-rs" -ErrorAction SilentlyContinue | Stop-Process -Force
+# 1. Stop any previously running telexrs, unirust or unikey-rs instances
+Get-Process -Name "telexrs", "unirust", "unikey-rs" -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Milliseconds 500
 
 # 2. Check binary exists
@@ -25,7 +25,7 @@ if (-not (Test-Path $BinaryPath)) {
     exit 1
 }
 
-# 3. Start unirust.exe in background
+# 3. Start telexrs.exe in background
 Write-Host "[+] Launching $BinaryPath..." -ForegroundColor Yellow
 $appProc = Start-Process -FilePath $BinaryPath -PassThru
 Start-Sleep -Milliseconds 800
@@ -304,7 +304,7 @@ try {
     $browserProc.Kill()
 } catch {}
 
-# Cleanup unirust process
+# Cleanup telexrs process
 try {
     $appProc.Kill()
 } catch {}

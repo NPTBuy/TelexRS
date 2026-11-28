@@ -35,7 +35,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::engine::{EngineAction, TelexEngine};
 
-/// Magic tag to mark synthetic keystrokes injected by UniRust / UniKey-rs
+/// Magic tag to mark synthetic keystrokes injected by TelexRS / UniKey-rs
 pub const UNIKEY_EXTRA_INFO: usize = 0x554E494B; // "UNIK"
 
 /// Lock-free global flag indicating whether a browser Omnibox/address bar is currently focused

@@ -1,10 +1,10 @@
-# UniRust
+# TelexRS
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-1.75%2B-orange.svg)](https://www.rust-lang.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64-lightgrey.svg)]()
-[![Binary Size](https://img.shields.io/badge/Size-~177%20KB-success.svg)]()
-[![Tests](https://img.shields.io/badge/Tests-19%2F19%20Passing-brightgreen.svg)]()
+[![Binary Size](https://img.shields.io/badge/Size-~181%20KB-success.svg)]()
+[![Tests](https://img.shields.io/badge/Tests-24%2F24%20Passing-brightgreen.svg)]()
 
 **[Tiếng Việt](#tiếng-việt) | [English](#english)**
 
@@ -16,9 +16,9 @@
 > [!IMPORTANT]
 > **Tuyên bố về mục đích học tập, tính phi thương mại & cam kết an toàn bảo mật:**
 >
-> 1. **Mục đích học tập & thử nghiệm cá nhân:** UniRust là một dự án nghiên cứu và thử nghiệm cá nhân được tạo ra với mục tiêu học tập, thực hành xây dựng và vận hành ngôn ngữ lập trình **Rust**, đồng thời thử nghiệm ứng dụng quy trình làm việc [REA (Reverse-Engineer-Anything)](https://github.com/teonett/Reverse-Engineer-Anything) thông qua trợ lý tác nhân AI (AI Agent).
+> 1. **Mục đích học tập & thử nghiệm cá nhân:** TelexRS là một dự án nghiên cứu và thử nghiệm cá nhân được tạo ra với mục tiêu học tập, thực hành xây dựng và vận hành ngôn ngữ lập trình **Rust**, đồng thời thử nghiệm ứng dụng quy trình làm việc [REA (Reverse-Engineer-Anything)](https://github.com/teonett/Reverse-Engineer-Anything) thông qua trợ lý tác nhân AI (AI Agent).
 > 2. **Tính phi thương mại & phi cạnh tranh:** Dự án này **hoàn toàn phi thương mại**, tuyệt đối không mang mục đích cạnh tranh, so bì hay thay thế bộ gõ **UniKey** (hoặc bất kỳ bộ gõ tiếng Việt nào khác) và không có bất kỳ mưu đồ thương mại nào. Người dùng phổ thông được khuyến nghị tiếp tục sử dụng bản phát hành chính thức của bộ gõ [UniKey](https://www.unikey.org) của tác giả Phạm Kim Long để phục vụ công việc hàng ngày một cách ổn định nhất.
-> 3. **Cam kết minh bạch & an toàn (Không mã độc / Không keylogger):** Do UniRust sử dụng cơ chế Windows Low-Level Keyboard Hook (`WH_KEYBOARD_LL`) để chặn và phân tích các phím gõ Telex, các công cụ bảo mật hoặc người dùng có thể băn khoăn về cơ chế này. Dự án đưa ra những cam kết kỹ thuật minh bạch và hoàn toàn có thể tự kiểm chứng:
+> 3. **Cam kết minh bạch & an toàn (Không mã độc / Không keylogger):** Do TelexRS sử dụng cơ chế Windows Low-Level Keyboard Hook (`WH_KEYBOARD_LL`) để chặn và phân tích các phím gõ Telex, các công cụ bảo mật hoặc người dùng có thể băn khoăn về cơ chế này. Dự án đưa ra những cam kết kỹ thuật minh bạch và hoàn toàn có thể tự kiểm chứng:
 >    - **100% Offline (Hoạt động độc lập không mạng):** Mã nguồn không chứa bất kỳ dependency mạng nào, không có socket, không có mã HTTP/truyền tải dữ liệu, không có cơ chế thu thập thống kê (telemetry). Tuyệt đối không có bất kỳ byte dữ liệu nào rời khỏi máy tính của bạn.
 >    - **Zero Keystroke Logging (Tuyệt đối không ghi phím):** Không bao giờ ghi lại phím bấm của người dùng vào tệp tin, ổ đĩa hay bất kỳ bộ nhớ lưu trữ cố định nào. Bộ nhớ đệm phân tích âm tiết và lịch sử từ ngắn (tối đa 8 từ) chỉ tồn tại tạm thời trong bộ nhớ RAM khả biến (volatile RAM) và được xóa sạch lập tức khi gặp ranh giới từ (Space/Enter), cú nhấp chuột, chuyển cửa sổ hoặc phím tắt.
 >    - **Mã nguồn mở có thể kiểm định 100% (GNU GPL v3.0):** Toàn bộ mã nguồn được công khai minh bạch. Người dùng được khuyến khích tự đọc mã nguồn Rust và tự biên dịch tệp thực thi bằng lệnh `cargo build --release` thay vì tải tệp nhị phân có sẵn nếu có bất kỳ nghi ngại nào.
@@ -27,9 +27,9 @@
 
 ### 1. Tổng quan dự án (Project Overview)
 
-**UniRust** là bộ gõ tiếng Việt (Telex) mã nguồn mở, được viết hoàn toàn bằng ngôn ngữ lập trình **Rust** cho hệ điều hành Windows x64. Dự án hướng tới tiêu chí: **siêu nhẹ, tốc độ phản hồi cực nhanh, không phụ thuộc thư viện ngoài (zero external DLL/C-runtime dependencies)** và xuất chuẩn ký tự **Unicode dựng sẵn (NFC)** nguyên bản.
+**TelexRS** là bộ gõ tiếng Việt (Telex) mã nguồn mở, được viết hoàn toàn bằng ngôn ngữ lập trình **Rust** cho hệ điều hành Windows x64. Dự án hướng tới tiêu chí: **siêu nhẹ, tốc độ phản hồi cực nhanh, không phụ thuộc thư viện ngoài (zero external DLL/C-runtime dependencies)** và xuất chuẩn ký tự **Unicode dựng sẵn (NFC)** nguyên bản.
 
-- **Kích thước siêu nhỏ gọn:** Tệp thực thi độc lập (standalone `.exe`) chỉ khoảng **~177 KB** (181.248 bytes ở bản release), không cần cài đặt, không cần .NET Framework hay Visual C++ Redistributable.
+- **Kích thước siêu nhỏ gọn:** Tệp thực thi độc lập (standalone `.exe`) chỉ khoảng **~181 KB** (185.344 bytes ở bản release), không cần cài đặt, không cần .NET Framework hay Visual C++ Redistributable.
 - **Bộ nhớ siêu nhẹ & Ổn định (RAM ~2–4 MB):** Khởi tạo lười UI Automation (Lazy UIA) với bộ lọc nhanh Win32 class `GetClassNameW` (chỉ kích hoạt UIA khi người dùng thực sự focus vào Chrome/Edge/Firefox), hot path tái sử dụng bộ đệm zero-heap-allocation, và cơ chế One-Shot Working Set Trim tự động thu hồi bộ nhớ sau 2.5s khởi động mà không cần phụ thuộc `psapi.dll`.
 - **Không inject DLL:** Chạy hoàn toàn dưới dạng tiến trình nền độc lập thông qua Win32 Low-Level Hooks (`WH_KEYBOARD_LL`, `WH_MOUSE_LL`).
 - **Unicode NFC chuẩn mực (Zero AI Token Bloat):** Tạo trực tiếp các ký tự tiếng Việt dựng sẵn (pre-composed NFC), tuyệt đối không sinh ký tự tổ hợp rời rạc (NFD combining marks `U+0300..=U+036F`) hay các ký tự ẩn độ rộng bằng không (`U+200B`, `U+2060`, `U+FEFF`). Điều này giúp tránh triệt để tình trạng phình to token (token bloat) hoặc lỗi xử lý ngữ cảnh khi nhập liệu vào các mô hình AI/LLM (ChatGPT, Claude, Gemini, Cursor, Copilot).
@@ -38,7 +38,7 @@
 
 ### 2. Nguồn gốc, Bản quyền & Lời tri ân đến UniKey (Attribution & Respect for UniKey)
 
-UniRust là bản tái hiện thuần Rust (pure-Rust re-implementation) được phát triển dựa trên việc nghiên cứu, tham chiếu và kế thừa tinh hoa giải thuật từ bộ gõ tiếng Việt huyền thoại **UniKey** do tác giả **Phạm Kim Long** sáng lập ([https://www.unikey.org](https://www.unikey.org)).
+TelexRS là bản tái hiện thuần Rust (pure-Rust re-implementation) được phát triển dựa trên việc nghiên cứu, tham chiếu và kế thừa tinh hoa giải thuật từ bộ gõ tiếng Việt huyền thoại **UniKey** do tác giả **Phạm Kim Long** sáng lập ([https://www.unikey.org](https://www.unikey.org)).
 
 Dự án đã khảo sát và đối chiếu trực tiếp các tệp mã nguồn chính thức từ bản phát hành **x-unikey-1.0.4** (được cấp phép theo GNU GPL/LGPL v2.0-or-later):
 - `ukengine.cpp` & `ukengine.h`: Máy trạng thái xử lý âm tiết tiếng Việt, kiểm tra phụ âm đầu, vần, quy tắc biến âm và hoàn tác phím kép.
@@ -67,6 +67,12 @@ Dự án đã khảo sát và đối chiếu trực tiếp các tệp mã nguồ
    - Phím `z` chỉ kích hoạt xóa dấu khi âm tiết hiện tại đang thực sự mang thanh điệu (`ras` -> `rá`, `+ z` -> `ra`). Nếu từ chưa có dấu (`raz`, `zoo`, `quiz`), ký tự `z` được phát ra nguyên bản.
    - Hoàn tác phím kép `zz`: Nhấn `z` lần thứ hai sau khi vừa xóa dấu sẽ khôi phục lại thanh điệu và chèn `z` (`raszz` -> `ráz`).
    - Khi xuất hiện `z` nguyên bản, từ được tự động nhận diện là từ ngoại lai (tiếng Anh) để ngăn chặn các phím Telex tiếp theo biến âm ngược (`razer`, `azure`, `size`, `crazy`, `frozen`, `pizza`, `buzz`).
+9. **Nhận diện cấu trúc âm tiết & Tự động hoàn tác từ tiếng Anh (Phonotactics Validation & Retroactive Rollback):**
+   - **Phụ âm đầu tiếng Anh:** Tự động phát hiện các phụ âm đơn ngoại lai (`f, j, z`) và các cụm phụ âm kép tiếng Anh phổ biến (`bl, cl, cr, fl, fr, gl, gr, pl, pr, sc, sk, sl, sm, sn, sp, st, str, sw, tw, wh, wr...`) để giữ nguyên dạng tiếng Anh ngay từ phím đầu tiên, ngăn việc vô tình tạo dấu tiếng Việt (*free, print, project, class, clear, start, string, sweet, switch, write*).
+   - **Phụ âm cuối bất hợp lệ:** Khi từ kết thúc bằng các phụ âm không tồn tại ở cuối âm tiết tiếng Việt (`b, d, f, g, l, r, v, w, z` hoặc các cụm `-st, -xt, -ck, -nd, -ld, -rd, -ct`), bộ gõ tự động kích hoạt **Retroactive Rollback**: xóa các ký tự tiếng Việt đã chuyển đổi trên màn hình và hoàn trả chính xác chuỗi phím gõ thô (*text, test, card, gold, mind, act, back*).
+   - **Khắc phục xung đột V-C-V (Nguyên âm - Phụ âm - Nguyên âm):** Với các từ tiếng Anh có nguyên âm đặt sau phụ âm hoặc sau thanh điệu (*case, more, data, code, time, name, safe, line, user, rule, home, make, page*), bộ gõ phát hiện đây không phải cấu trúc âm tiết tiếng Việt và lập tức khôi phục về chuỗi ký tự thô nguyên bản ngay khi gõ nguyên âm kết thúc (không bị thành *cáe, mỏe, dât, cớde*).
+   - **Nhận diện cú pháp mã nguồn (camelCase / PascalCase):** Tự động phát hiện các từ viết hoa xen kẽ trong lập trình (*isOmnibox, userId, getData, PascalCase*), hoàn tác về chuỗi phím thô và khóa chế độ tiếng Anh cho từ hiện tại.
+   - **Tương thích hoàn hảo với Smart Backspace:** Sau khi một từ tiếng Anh được hoàn tác về phím thô, nếu người dùng bấm `Backspace` để xóa lùi, bộ gõ vẫn duy trì phân tích ngữ pháp để người dùng có thể quay lại gõ dấu tiếng Việt bình thường (*case* + `Backspace` -> *cas* + `Backspace` -> *ca* + `s` -> *cá*).
 
 ---
 
@@ -86,7 +92,7 @@ Dự án đã khảo sát và đối chiếu trực tiếp các tệp mã nguồ
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│                        UniRust Architecture                           │
+│                        TelexRS Architecture                           │
 ├────────────────────────────────────────────────────────────────────────┤
 │  [Physical Keystroke]                                                  │
 │          │                                                             │
@@ -98,6 +104,7 @@ Dự án đã khảo sát và đối chiếu trực tiếp các tệp mã nguồ
 │          ▼                                                             │
 │  [Syllable Engine (telex.rs & unicode_map.rs)]                         │
 │    - Initial Consonant + Rhyme + Tone + Keystroke History              │
+│    - Smart English Phonotactics & Retroactive Rollback (0ms latency)   │
 │    - Smart Backspace Popping & Word History Stack (Cap 8 words)        │
 │          │                                                             │
 │          ├──────────────────────────┬──────────────────────────┐       │
@@ -136,7 +143,11 @@ Dự án đã khảo sát và đối chiếu trực tiếp các tệp mã nguồ
    - Toàn bộ hot path gõ phím và thuật toán bỏ dấu tiếng Việt sử dụng thread-local reusable buffer và mảng cố định trên stack (`build_normal_inputs_into`), triệt tiêu hoàn toàn việc cấp phát heap liên tục khi gõ nhanh.
    - Sau khi khởi động 2.5 giây, một timer duy nhất kích hoạt gọi `SetProcessWorkingSetSizeEx` từ `kernel32.dll` rồi tự hủy vĩnh viễn, thu hồi các trang nhớ khởi động đưa RAM hiển thị về ~2–4 MB mà không cần phụ thuộc `psapi.dll`.
 7. **Nhúng siêu dữ liệu PE Version Resource chuẩn Windows (PE Version Info):**
-   - Tệp nhúng sẵn siêu dữ liệu định danh trực tiếp vào Portable Executable (`build.rs` kết hợp `winresource`): hiển thị chi tiết tên sản phẩm (`UniRust`), mô tả file, tác giả (`Phạm Ngọc Trí (NPTBuy)`), bản quyền GNU GPL v3.0 và phiên bản đồng bộ `0.1.3` trong Windows File Properties -> Details và Task Manager mà không cần chứng chỉ số tự ký.
+   - Tệp nhúng sẵn siêu dữ liệu định danh trực tiếp vào Portable Executable (`build.rs` kết hợp `winresource`): hiển thị chi tiết tên sản phẩm (`TelexRS`), mô tả file, tác giả (`Phạm Ngọc Trí (NPTBuy)`), bản quyền GNU GPL v3.0 và phiên bản đồng bộ `0.1.4` trong Windows File Properties -> Details và Task Manager mà không cần chứng chỉ số tự ký.
+8. **Nhận diện từ tiếng Anh thông minh & Tự động hoàn tác (Smart English Detection & Retroactive Rollback):**
+   - Phân tích hình thái âm tiết thuần túy (Pure Phonotactics) với độ trễ 0ms, không phụ thuộc từ điển ngoài nặng nề hay mô hình AI cồng kềnh.
+   - Kết hợp kiểm tra phụ âm đầu, phụ âm cuối, cấu trúc nguyên âm V-C-V, dấu thanh trên phụ âm tắc và quy tắc đặt tên camelCase/PascalCase trong lập trình.
+   - Tự động phát hiện xung đột và phát lệnh hoàn tác nguyên tử (`VK_BACK` + chuỗi phím gốc) trong chớp mắt, giúp gõ song ngữ Anh - Việt mượt mà mà không cần chuyển qua lại chế độ gõ.
 
 ---
 
@@ -147,7 +158,7 @@ Dự án đã khảo sát và đối chiếu trực tiếp các tệp mã nguồ
   - Biểu tượng chữ **V** (màu đỏ): Đang bật chế độ tiếng Việt.
   - Biểu tượng chữ **E** (màu xanh): Đang ở chế độ tiếng Anh (bộ gõ tạm dừng xử lý).
 - **Menu chuột phải khay hệ thống:**
-  - Nhấp chuột phải vào biểu tượng để bật menu ngữ cảnh: bật/tắt nhanh chế độ tiếng Việt hoặc chọn **Exit UniRust** để đóng ứng dụng hoàn toàn.
+  - Nhấp chuột phải vào biểu tượng để bật menu ngữ cảnh: bật/tắt nhanh chế độ tiếng Việt hoặc chọn **Exit TelexRS** để đóng ứng dụng hoàn toàn.
 
 ---
 
@@ -161,33 +172,7 @@ Dự án đã khảo sát và đối chiếu trực tiếp các tệp mã nguồ
 ```powershell
 cargo test
 ```
-Toàn bộ **19 bài test** (18 unit tests kiểm tra bảng mã, cấu trúc âm tiết, bộ đệm lịch sử, hoàn tác, tiền lọc trình duyệt, tái sử dụng buffer, xử lý chuẩn phím `z`, độ sạch NFC và 1 integration test kiểm thử E2E luồng gõ) sẽ chạy và báo cáo kết quả:
-```text
-running 18 tests (src/lib.rs)
-test engine::telex::tests::test_circumflex_and_undo ... ok
-test engine::telex::tests::test_cross_space_restoration ... ok
-test engine::telex::tests::test_case_preservation ... ok
-test engine::telex::tests::test_mid_word_repair ... ok
-test engine::telex::tests::test_desync_hard_reset ... ok
-test engine::telex::tests::test_real_vietnamese_syllables_batch_2 ... ok
-test engine::telex::tests::test_real_vietnamese_syllables_batch_3 ... ok
-test engine::telex::tests::test_word_history_cap_at_8 ... ok
-test engine::telex::tests::test_required_cases_batch_1 ... ok
-test hook::tests::test_browser_class_prefilter_constants ... ok
-test hook::tests::test_normal_inputs_zero_space_and_atomic ... ok
-test hook::tests::test_reusable_input_buffer_zero_alloc ... ok
-test hook::tests::test_corpus_replacement_batching_zero_space ... ok
-test hook::tests::test_omnibox_cancellation_inputs ... ok
-test engine::telex::tests::test_telex_z_specification ... ok
-test engine::telex::tests::test_telex_z_backspace ... ok
-test engine::telex::tests::test_unikey_synced_edge_cases ... ok
-test engine::telex::tests::test_nfc_and_token_cleanliness_corpus ... ok
-
-running 1 test (tests/e2e_typing_test.rs)
-test test_e2e_typing_test_harness ... ok
-
-test result: ok. 19 passed; 0 failed; 0 ignored; finished in 0.00s
-```
+Toàn bộ **24 bài test** (23 unit tests kiểm tra bảng mã, cấu trúc âm tiết, bộ đệm lịch sử, hoàn tác, tiền lọc trình duyệt, tái sử dụng buffer, xử lý chuẩn phím `z`, nhận diện từ tiếng Anh thông minh & khôi phục tự động, độ sạch NFC và 1 integration test kiểm thử E2E luồng gõ) sẽ chạy và báo cáo kết quả thành công:
 
 #### Biên dịch bản Release tối ưu:
 ```powershell
@@ -195,19 +180,18 @@ cargo build --release
 ```
 Tệp nhị phân thực thi độc lập sẽ được tạo tại:
 ```text
-target\release\unirust.exe
-target\release\unikey-rs.exe
+target\release\telexrs.exe
 ```
 
 ---
 
 ### 7. Độ ổn định & Giới hạn đã biết (Stability & Known Limitations)
 
-UniRust được thiết kế theo tư duy kỹ thuật tối giản (minimalist, low-overhead), giải quyết triệt để bài toán gõ tiếng Việt tốc độ cao mà không làm nặng hệ thống. Tuy nhiên, người dùng cần lưu ý một số giới hạn kỹ thuật sau:
+TelexRS được thiết kế theo tư duy kỹ thuật tối giản (minimalist, low-overhead), giải quyết triệt để bài toán gõ tiếng Việt tốc độ cao mà không làm nặng hệ thống. Tuy nhiên, người dùng cần lưu ý một số giới hạn kỹ thuật sau:
 
-1. **Phạm vi kiểu gõ & bảng mã:** UniRust hiện tại chỉ tập trung tối ưu hóa cho **kiểu gõ Telex** và **bảng mã chuẩn Quốc tế Unicode dựng sẵn (NFC)**. Ứng dụng chưa hỗ trợ kiểu gõ VNI, VIQR, các bảng mã cũ (TCVN3, VNI Windows) hay bảng từ gõ tắt (Macro).
-2. **Ứng dụng chạy quyền Quản trị cao (UAC / UIPI):** Theo cơ chế bảo mật cô lập giao diện của Windows (User Interface Privilege Isolation - UIPI), một tiến trình chạy ở quyền thông thường không được phép hook hay can thiệp phím vào các cửa sổ chạy quyền Administrator (Elevated). Do đó, để gõ tiếng Việt trong các ứng dụng Elevated (như Command Prompt/PowerShell mở bằng *Run as Administrator*, Task Manager, Registry Editor), bạn chỉ cần khởi chạy `unirust.exe` dưới quyền Administrator.
-3. **Cơ chế hook mức thấp thay vì Windows TSF:** UniRust hoạt động độc lập bằng Win32 `WH_KEYBOARD_LL` và gửi phím thay thế `VK_BACK` + `KEYEVENTF_UNICODE`, không can thiệp sâu vào Text Services Framework (TSF) dạng COM DLL. Vì vậy, nếu bạn dùng chuột bấm vào giữa một từ đã gõ từ trước bên ngoài ngăn xếp lịch sử từ, bộ gõ sẽ không thể tự động tái cấu trúc từ đó trên màn hình để bỏ dấu lại.
+1. **Phạm vi kiểu gõ & bảng mã:** TelexRS hiện tại chỉ tập trung tối ưu hóa cho **kiểu gõ Telex** và **bảng mã chuẩn Quốc tế Unicode dựng sẵn (NFC)**. Ứng dụng chưa hỗ trợ kiểu gõ VNI, VIQR, các bảng mã cũ (TCVN3, VNI Windows) hay bảng từ gõ tắt (Macro).
+2. **Ứng dụng chạy quyền Quản trị cao (UAC / UIPI):** Theo cơ chế bảo mật cô lập giao diện của Windows (User Interface Privilege Isolation - UIPI), một tiến trình chạy ở quyền thông thường không được phép hook hay can thiệp phím vào các cửa sổ chạy quyền Administrator (Elevated). Do đó, để gõ tiếng Việt trong các ứng dụng Elevated (như Command Prompt/PowerShell mở bằng *Run as Administrator*, Task Manager, Registry Editor), bạn chỉ cần khởi chạy `telexrs.exe` dưới quyền Administrator.
+3. **Cơ chế hook mức thấp thay vì Windows TSF:** TelexRS hoạt động độc lập bằng Win32 `WH_KEYBOARD_LL` và gửi phím thay thế `VK_BACK` + `KEYEVENTF_UNICODE`, không can thiệp sâu vào Text Services Framework (TSF) dạng COM DLL. Vì vậy, nếu bạn dùng chuột bấm vào giữa một từ đã gõ từ trước bên ngoài ngăn xếp lịch sử từ, bộ gõ sẽ không thể tự động tái cấu trúc từ đó trên màn hình để bỏ dấu lại.
 4. **Thanh tìm kiếm tùy biến:** Tính năng cô lập thanh địa chỉ Omnibox dựa vào UI Automation để phát hiện các class chuẩn (`OmniboxViewViews`, `urlbar-input`). Các trình duyệt hoặc ứng dụng Electron sử dụng thanh tìm kiếm vẽ tay hoàn toàn không theo chuẩn Accessibility có thể cần bổ sung thêm nhận diện ID nếu xảy ra hiện tượng gợi ý đè chữ.
 5. **Tổ hợp viết tắt không chuẩn từ điển:** Khi gõ các cụm nguyên âm viết tắt không có trong ngữ pháp tiếng Việt thông dụng, bộ quy tắc đặt dấu tự do sẽ ưu tiên đặt dấu vào nguyên âm đầu trừ khi có phụ âm cuối đi sau.
 
@@ -225,7 +209,7 @@ UniRust được thiết kế theo tư duy kỹ thuật tối giản (minimalist
 
 ### 9. Giấy phép mã nguồn mở (License)
 
-UniRust là phần mềm mã nguồn mở được phát hành theo các điều khoản của **[Giấy phép Công cộng GNU phiên bản 3.0 (GNU General Public License v3.0 - GPL-3.0)](LICENSE)**.
+TelexRS là phần mềm mã nguồn mở được phát hành theo các điều khoản của **[Giấy phép Công cộng GNU phiên bản 3.0 (GNU General Public License v3.0 - GPL-3.0)](LICENSE)**.
 
 Dự án tuân thủ nghiêm ngặt và trân trọng quyền tác giả đối với mã nguồn gốc của gói **x-unikey-1.0.4** do tác giả **Phạm Kim Long** phát hành ([https://www.unikey.org/source.html](https://www.unikey.org/source.html)).
 
@@ -237,9 +221,9 @@ Dự án tuân thủ nghiêm ngặt và trân trọng quyền tác giả đối 
 > [!IMPORTANT]
 > **Disclaimer on Educational Purpose, Non-Commercial Stance & Security Transparency:**
 >
-> 1. **Educational & Experimental Purpose:** UniRust is strictly a personal learning and experimental project created to learn, build, and run modern **Rust**, and to experiment with executing the [REA (Reverse-Engineer-Anything)](https://github.com/teonett/Reverse-Engineer-Anything) workflow using an AI Agent.
+> 1. **Educational & Experimental Purpose:** TelexRS is strictly a personal learning and experimental project created to learn, build, and run modern **Rust**, and to experiment with executing the [REA (Reverse-Engineer-Anything)](https://github.com/teonett/Reverse-Engineer-Anything) workflow using an AI Agent.
 > 2. **Non-Commercial & Non-Competitive Stance:** This project has **zero commercial purpose**, is not intended to compete with, replace, or supersede **UniKey** (or any other established Vietnamese IME), and carries no hidden agenda. Everyday users are strongly encouraged to continue using the official [UniKey](https://www.unikey.org) created by Phạm Kim Long for daily productivity and rock-solid stability.
-> 3. **Security & Transparency Commitment (Not Malware / Not a Keylogger):** Because UniRust relies on a Windows Low-Level Keyboard Hook (`WH_KEYBOARD_LL`) to intercept and process Telex keystrokes, antivirus heuristics or security-conscious users may naturally question its behavior. We provide the following verifiable technical guarantees:
+> 3. **Security & Transparency Commitment (Not Malware / Not a Keylogger):** Because TelexRS relies on a Windows Low-Level Keyboard Hook (`WH_KEYBOARD_LL`) to intercept and process Telex keystrokes, antivirus heuristics or security-conscious users may naturally question its behavior. We provide the following verifiable technical guarantees:
 >    - **100% Offline:** Zero networking dependencies, zero socket/HTTP code, zero telemetry, and no data ever leaves the local machine.
 >    - **Zero Keystroke Logging:** Typed characters are never written to disk or any log file. The active syllable buffer and short word history (capped at 8 words) live strictly in volatile RAM and are instantly wiped upon word boundaries (Space/Enter), mouse clicks, window switches, navigation keys, or bulk shortcuts.
 >    - **Fully Auditable Open Source (GNU GPL v3.0):** The entire codebase is completely open for public audit. Users are actively encouraged to inspect the Rust source code and compile the executable themselves via `cargo build --release` rather than blindly trusting prebuilt binaries.
@@ -248,9 +232,9 @@ Dự án tuân thủ nghiêm ngặt và trân trọng quyền tác giả đối 
 
 ### 1. Project Overview
 
-**UniRust** is an open-source, lightweight, high-performance Vietnamese Input Method Editor (IME) written purely in **Rust** for Windows x64. The project is engineered for: **minimal binary footprint, blazing-fast input response, zero external DLL or C-runtime dependencies**, and **strict pre-composed NFC Unicode output**.
+**TelexRS** is an open-source, lightweight, high-performance Vietnamese Input Method Editor (IME) written purely in **Rust** for Windows x64. The project is engineered for: **minimal binary footprint, blazing-fast input response, zero external DLL or C-runtime dependencies**, and **strict pre-composed NFC Unicode output**.
 
-- **Ultra-Compact Footprint:** Standalone binary size is only **~177 KB** (181,248 bytes in release build), requiring no installer, no .NET Framework, and no Visual C++ Redistributable runtime.
+- **Ultra-Compact Footprint:** Standalone binary size is only **~181 KB** (185,344 bytes in release build), requiring no installer, no .NET Framework, and no Visual C++ Redistributable runtime.
 - **Ultra-Lean Memory Footprint (RAM ~2–4 MB):** Lazy UI Automation with fast Win32 class pre-filtering (`GetClassNameW`), zero-heap-allocation reusable hot-path buffers, and a clean one-shot Working Set trim via `kernel32.dll` 2.5s post-startup (zero `psapi.dll` dependency).
 - **Zero DLL Injection:** Operates entirely as a clean, in-process background application using standard Win32 Low-Level Hooks (`WH_KEYBOARD_LL`, `WH_MOUSE_LL`).
 - **Strict Pre-composed NFC Unicode (Zero AI Token Bloat):** Generates true pre-composed NFC Unicode code points directly. It strictly avoids decomposed combining marks (NFD `U+0300..=U+036F`) and zero-width invisible characters (`U+200B`, `U+2060`, `U+FEFF`), eliminating token bloat and context corruption when prompting AI/LLM tools (ChatGPT, Claude, Gemini, Cursor, Copilot).
@@ -259,7 +243,7 @@ Dự án tuân thủ nghiêm ngặt và trân trọng quyền tác giả đối 
 
 ### 2. Origin, Attribution & Respect for UniKey
 
-UniRust is a pure-Rust re-implementation inspired by, referencing, and honoring the foundational algorithms of the classic **UniKey Vietnamese Input Method** created by **Phạm Kim Long** ([https://www.unikey.org](https://www.unikey.org)).
+TelexRS is a pure-Rust re-implementation inspired by, referencing, and honoring the foundational algorithms of the classic **UniKey Vietnamese Input Method** created by **Phạm Kim Long** ([https://www.unikey.org](https://www.unikey.org)).
 
 This project inspected and cross-referenced official reference source code from the **x-unikey-1.0.4** distribution (released under GNU GPL/LGPL v2.0-or-later):
 - `ukengine.cpp` & `ukengine.h`: Syllable parser state machine, initial consonant detection, vowel cluster rules, tone transitions, and double-key undo logic.
@@ -288,6 +272,12 @@ This project inspected and cross-referenced official reference source code from 
    - The `z` key acts as a tone-removal command only when the current syllable actively carries a tone (`ras` -> `rá`, `+ z` -> `ra`). If no tone exists (`raz`, `zoo`, `quiz`), a literal `z` is emitted.
    - Double-`z` undo: Pressing `z` immediately after tone removal restores the removed tone and appends literal `z` (`raszz` -> `ráz`).
    - Once a literal `z` is emitted, the syllable is treated as non-Vietnamese, protecting subsequent letters in English words (`razer`, `azure`, `size`, `crazy`, `frozen`, `pizza`, `buzz`) from retroactive Telex transformations.
+9. **Smart Phonotactics Validation & English Auto-Rollback:**
+   - **Foreign Initial Consonants:** Automatically recognizes non-Vietnamese initial letters (`f, j, z`) and English consonant clusters (`bl, cl, cr, fl, fr, gl, gr, pl, pr, sc, sk, sl, sm, sn, sp, st, str, sw, tw, wh, wr...`), preserving English words from the first keystroke (*free, print, project, class, clear, start, string, sweet, switch, write*).
+   - **Invalid Final Consonants:** When a word ends with consonants that never appear at the end of a Vietnamese syllable (`b, d, f, g, l, r, v, w, z` or clusters `-st, -xt, -ck, -nd, -ld, -rd, -ct`), the engine triggers an atomic **Retroactive Rollback**: replacing the converted Vietnamese characters on screen with the exact raw keystrokes (*text, test, card, gold, mind, act, back*).
+   - **Resolution of V-C-V & Vowel-after-Tone Clashes:** For English words following a vowel-consonant-vowel or tone-then-vowel pattern (*case, more, data, code, time, name, safe, line, user, rule, home, make, page*), the engine detects an invalid Vietnamese syllable structure upon receiving the terminal vowel and rolls back to raw characters seamlessly (avoiding *cáe, mỏe, dât, cớde*).
+   - **Source Code Syntax & Identifier Awareness (camelCase / PascalCase):** Identifies mixed-case programming identifiers (*isOmnibox, userId, getData, PascalCase*), rolling back to raw keystrokes and locking the word into English mode.
+   - **Seamless Smart Backspace Interoperability:** Even after a word is rolled back to raw English characters, pressing `Backspace` maintains the character stack so users can delete back into Vietnamese syllable parsing (*case* + `Backspace` -> *cas* + `Backspace` -> *ca* + `s` -> *cá*).
 
 ---
 
@@ -307,7 +297,7 @@ This project inspected and cross-referenced official reference source code from 
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│                        UniRust Architecture                           │
+│                        TelexRS Architecture                           │
 ├────────────────────────────────────────────────────────────────────────┤
 │  [Physical Keystroke]                                                  │
 │          │                                                             │
@@ -319,6 +309,7 @@ This project inspected and cross-referenced official reference source code from 
 │          ▼                                                             │
 │  [Syllable Engine (telex.rs & unicode_map.rs)]                         │
 │    - Initial Consonant + Rhyme + Tone + Keystroke History              │
+│    - Smart English Phonotactics & Retroactive Rollback (0ms latency)   │
 │    - Smart Backspace Popping & Word History Stack (Cap 8 words)        │
 │          │                                                             │
 │          ├──────────────────────────┬──────────────────────────┐       │
@@ -357,7 +348,11 @@ This project inspected and cross-referenced official reference source code from 
    - Normal typing transforms and syllable tone adjustments use thread-local reusable buffers and stack-allocated arrays (`build_normal_inputs_into`), eliminating runtime heap allocations during fast typing.
    - Exactly 2.5 seconds after startup, a one-shot hidden-window timer triggers `SetProcessWorkingSetSizeEx` from `kernel32.dll` (no `psapi.dll` dependency) and immediately disarms itself, reclaiming one-time startup initialization pages and dropping resident RAM to ~2–4 MB.
 7. **Native Windows PE Version Resource Metadata (PE Version Info):**
-   - Embedded PE metadata directly in the executable via `build.rs` and `winresource`: surfaces full product details (`UniRust`), file description, author (`Phạm Ngọc Trí (NPTBuy)`), GNU GPL v3.0 copyright, and synced version `0.1.3` in Windows File Properties -> Details and Task Manager without requiring self-signed digital certificates.
+   - Embedded PE metadata directly in the executable via `build.rs` and `winresource`: surfaces full product details (`TelexRS`), file description, author (`Phạm Ngọc Trí (NPTBuy)`), GNU GPL v3.0 copyright, and synced version `0.1.4` in Windows File Properties -> Details and Task Manager without requiring self-signed digital certificates.
+8. **Smart English Detection & Retroactive Rollback (Zero-Latency Phonotactics):**
+   - Zero-delay, zero-allocation syllable phonotactics validation requiring neither bloated external dictionary files nor heavy local ML models.
+   - Integrates initial cluster filtering, invalid final consonant checks, V-C-V structure detection, stop-consonant tone validity, and programming camelCase/PascalCase awareness.
+   - Automatically detects non-Vietnamese patterns on the fly and dispatches an atomic rollback (`VK_BACK` + original keystrokes), providing a frictionless bilingual typing experience without manual mode toggling.
 
 ---
 
@@ -368,7 +363,7 @@ This project inspected and cross-referenced official reference source code from 
   - Red **V**: Vietnamese Telex input enabled.
   - Blue **E**: English mode enabled (pass-through).
 - **Right-Click Context Menu:**
-  - Right-click the tray icon to quickly toggle input modes or select **Exit UniRust** to quit.
+  - Right-click the tray icon to quickly toggle input modes or select **Exit TelexRS** to quit.
 
 ---
 
@@ -382,33 +377,7 @@ This project inspected and cross-referenced official reference source code from 
 ```powershell
 cargo test
 ```
-All **19 automated tests** (18 unit tests covering character mappings, syllable parsing, word history, undo, browser pre-filtering, zero-allocation buffers, UniKey-compliant `z` handling, and clean NFC compliance, plus 1 comprehensive E2E typing-test integration harness) execute and pass:
-```text
-running 18 tests (src/lib.rs)
-test engine::telex::tests::test_circumflex_and_undo ... ok
-test engine::telex::tests::test_cross_space_restoration ... ok
-test engine::telex::tests::test_case_preservation ... ok
-test engine::telex::tests::test_mid_word_repair ... ok
-test engine::telex::tests::test_desync_hard_reset ... ok
-test engine::telex::tests::test_real_vietnamese_syllables_batch_2 ... ok
-test engine::telex::tests::test_real_vietnamese_syllables_batch_3 ... ok
-test engine::telex::tests::test_word_history_cap_at_8 ... ok
-test engine::telex::tests::test_required_cases_batch_1 ... ok
-test hook::tests::test_browser_class_prefilter_constants ... ok
-test hook::tests::test_normal_inputs_zero_space_and_atomic ... ok
-test hook::tests::test_reusable_input_buffer_zero_alloc ... ok
-test hook::tests::test_corpus_replacement_batching_zero_space ... ok
-test hook::tests::test_omnibox_cancellation_inputs ... ok
-test engine::telex::tests::test_telex_z_specification ... ok
-test engine::telex::tests::test_telex_z_backspace ... ok
-test engine::telex::tests::test_unikey_synced_edge_cases ... ok
-test engine::telex::tests::test_nfc_and_token_cleanliness_corpus ... ok
-
-running 1 test (tests/e2e_typing_test.rs)
-test test_e2e_typing_test_harness ... ok
-
-test result: ok. 19 passed; 0 failed; 0 ignored; finished in 0.00s
-```
+All **24 automated tests** (23 unit tests covering character mappings, syllable parsing, word history, undo, browser pre-filtering, zero-allocation buffers, UniKey-compliant `z` handling, smart English word detection with retroactive rollback, and clean NFC compliance, plus 1 comprehensive E2E typing-test integration harness) execute and pass.
 
 #### Building the Standalone Release Binary:
 ```powershell
@@ -416,18 +385,17 @@ cargo build --release
 ```
 The optimized binaries are generated at:
 ```text
-target\release\unirust.exe
-target\release\unikey-rs.exe
+target\release\telexrs.exe
 ```
 
 ---
 
 ### 7. Stability & Known Limitations
 
-UniRust is built with a minimalist, low-overhead design philosophy. The following technical boundaries should be noted:
+TelexRS is built with a minimalist, low-overhead design philosophy. The following technical boundaries should be noted:
 
 1. **Input Method & Charset Scope:** Focuses strictly on **Telex** and pre-composed **NFC Unicode**. Does not support VNI, VIQR, legacy code pages (TCVN3, VNI Windows), or macro shorthand expansion.
-2. **Elevated Applications (UAC / UIPI):** Windows User Interface Privilege Isolation (UIPI) blocks standard-integrity hooks from intercepting keystrokes inside elevated (Administrator) windows. To type Vietnamese in Administrator tools (e.g., Command Prompt or PowerShell run as Administrator, Task Manager, Regedit), launch `unirust.exe` as Administrator.
+2. **Elevated Applications (UAC / UIPI):** Windows User Interface Privilege Isolation (UIPI) blocks standard-integrity hooks from intercepting keystrokes inside elevated (Administrator) windows. To type Vietnamese in Administrator tools (e.g., Command Prompt or PowerShell run as Administrator, Task Manager, Regedit), launch `telexrs.exe` as Administrator.
 3. **Non-TSF Architecture (`WH_KEYBOARD_LL`):** Operates via low-level keyboard hooks and synthetic `VK_BACK` + `KEYEVENTF_UNICODE` replacement rather than a Windows Text Services Framework (TSF) COM provider. Clicking into the middle of previously committed text outside the linear Word History Buffer cannot retroactively re-compose that word.
 4. **Custom Address Bars:** Omnibox focus detection relies on standard UI Automation class names (`OmniboxViewViews`, `urlbar-input`). Electron applications or custom-drawn browser address bars may require tailored UI Automation rules if inline autocomplete highlights interfere.
 5. **Non-Standard Abbreviations:** Out-of-dictionary diphthong abbreviations default free-tone placement to the initial vowel nucleus unless followed by a final consonant.
@@ -446,6 +414,6 @@ UniRust is built with a minimalist, low-overhead design philosophy. The followin
 
 ### 9. Open-Source License
 
-UniRust is open-source software licensed under the **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)**.
+TelexRS is open-source software licensed under the **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)**.
 
 This project strictly adheres to and respects the intellectual property and copyright of the original **x-unikey-1.0.4** source code created by **Phạm Kim Long** ([https://www.unikey.org/source.html](https://www.unikey.org/source.html)).

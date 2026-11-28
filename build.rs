@@ -1,12 +1,12 @@
 #[cfg(windows)]
 fn main() {
     let mut res = winresource::WindowsResource::new();
-    res.set("ProductName", "UniRust");
-    res.set("FileDescription", "UniRust - Pure-Rust Vietnamese IME (Telex)");
+    res.set("ProductName", "TelexRS");
+    res.set("FileDescription", "TelexRS - Pure-Rust Vietnamese IME (Telex)");
     res.set("CompanyName", "Phạm Ngọc Trí (NPTBuy)");
     res.set("LegalCopyright", "Copyright (c) 2026 Phạm Ngọc Trí (NPTBuy). Licensed under GNU GPL v3.0.");
-    res.set("OriginalFilename", "unirust.exe");
-    res.set("InternalName", "UniRust");
+    res.set("OriginalFilename", "telexrs.exe");
+    res.set("InternalName", "TelexRS");
     let version = env!("CARGO_PKG_VERSION");
     res.set("ProductVersion", version);
     res.set("FileVersion", version);

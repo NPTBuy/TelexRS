@@ -44,7 +44,7 @@ impl TrayIcon {
         nid.uCallbackMessage = WM_APP_TRAY_MSG;
         nid.hIcon = hicon_v;
 
-        let tip = "UniRust - Vietnamese (Telex)\0".encode_utf16().collect::<Vec<u16>>();
+        let tip = "TelexRS - Vietnamese (Telex)\0".encode_utf16().collect::<Vec<u16>>();
         let len = tip.len().min(nid.szTip.len());
         nid.szTip[..len].copy_from_slice(&tip[..len]);
 
@@ -65,9 +65,9 @@ impl TrayIcon {
         self.nid.hIcon = if is_viet { self.hicon_v } else { self.hicon_e };
 
         let tip_str = if is_viet {
-            "UniRust - Vietnamese (Telex)\0"
+            "TelexRS - Vietnamese (Telex)\0"
         } else {
-            "UniRust - English\0"
+            "TelexRS - English\0"
         };
         let tip = tip_str.encode_utf16().collect::<Vec<u16>>();
         let len = tip.len().min(self.nid.szTip.len());
@@ -117,7 +117,7 @@ impl TrayIcon {
                 w!("Vietnamese Mode (Ctrl + Shift)"),
             );
             let _ = AppendMenuW(hmenu, MF_SEPARATOR, 0, None);
-            let _ = AppendMenuW(hmenu, MF_STRING, IDM_EXIT, w!("Exit UniRust"));
+            let _ = AppendMenuW(hmenu, MF_STRING, IDM_EXIT, w!("Exit TelexRS"));
 
             let mut cursor_pos = POINT::default();
             let _ = GetCursorPos(&mut cursor_pos);

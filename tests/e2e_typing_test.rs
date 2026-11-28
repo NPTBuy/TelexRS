@@ -7,8 +7,8 @@
 //! 4. Verifies mid-word repair: "ddesn" + Backspace + "en" -> "đến".
 //! 5. Verifies Omnibox autocomplete cancellation workaround (VK_SPACE + VK_BACK) is isolated.
 
-use unirust::engine::{EngineAction, TelexEngine};
-use unirust::hook::{
+use telexrs::engine::{EngineAction, TelexEngine};
+use telexrs::hook::{
     build_normal_replacement_inputs, build_omnibox_cancellation_inputs, UNIKEY_EXTRA_INFO,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_BACK, VK_SPACE};
