@@ -1,21 +1,25 @@
 //! TelexRS — Pure Rust Vietnamese Input Method Library
 
 pub mod engine;
-pub mod hook;
-pub mod tray;
+pub mod platform;
+
+// Backwards-compatible re-exports
+pub use platform::{hook, injector, omnibox, tray};
 
 use windows::core::w;
-use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{
+    GetLastError, ERROR_ALREADY_EXISTS, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM,
+};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, KillTimer, MessageBoxW,
-    PostQuitMessage, RegisterClassW, SetTimer, TranslateMessage, MSG, WINDOW_EX_STYLE, WINDOW_STYLE,
-    WNDCLASSW, MB_ICONINFORMATION, MB_OK, WM_DESTROY, WM_TIMER,
+    PostQuitMessage, RegisterClassW, SetTimer, TranslateMessage, MB_ICONINFORMATION, MB_OK, MSG,
+    WINDOW_EX_STYLE, WINDOW_STYLE, WM_DESTROY, WM_TIMER, WNDCLASSW,
 };
 
-use hook::{install_keyboard_hook, uninstall_keyboard_hook};
-use tray::{TrayIcon, WM_APP_TRAY_MSG};
+use platform::hook::{install_keyboard_hook, uninstall_keyboard_hook};
+use platform::tray::{TrayIcon, WM_APP_TRAY_MSG};
 
 const CLASS_NAME: &windows::core::PCWSTR = &w!("TelexRSMainWnd");
 const MUTEX_NAME: &windows::core::PCWSTR = &w!("Global\\TelexRS_SingleInstance");
@@ -90,7 +94,7 @@ pub fn run() -> windows::core::Result<()> {
             DispatchMessageW(&msg);
         }
 
-        // 7. Cleanup
+        // 8. Cleanup
         uninstall_keyboard_hook();
         #[allow(static_mut_refs)]
         {
@@ -102,7 +106,12 @@ pub fn run() -> windows::core::Result<()> {
 }
 
 /// Window Procedure for handling tray messages and mode toggle events
-unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, w_param: WPARAM, l_param: LPARAM) -> LRESULT {
+unsafe extern "system" fn wnd_proc(
+    hwnd: HWND,
+    msg: u32,
+    w_param: WPARAM,
+    l_param: LPARAM,
+) -> LRESULT {
     #[allow(static_mut_refs)]
     match msg {
         WM_APP_TRAY_MSG => {
@@ -111,7 +120,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, w_param: WPARAM, l_para
             }
             LRESULT(0)
         }
-        hook::WM_APP_MODE_TOGGLED => {
+        platform::hook::WM_APP_MODE_TOGGLED => {
             // Mode changed via hotkey (Ctrl + Shift) -> update tray icon
             let is_viet = w_param.0 != 0;
             if let Some(tray) = GLOBAL_TRAY.as_mut() {
