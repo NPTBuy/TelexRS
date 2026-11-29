@@ -30,6 +30,20 @@ pub(crate) enum LastModifier {
     ToneRemoved { removed_tone: Tone },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeystrokeOrigin {
+    Char(u8),
+    Modifier(u8),
+    Tone,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TaggedKeystroke {
+    pub ch: char,
+    pub is_upper: bool,
+    pub origin: KeystrokeOrigin,
+}
+
 /// Snapshot of a committed word for the Word History buffer
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WordSnapshot {
@@ -37,7 +51,7 @@ pub struct WordSnapshot {
     pub tone: Tone,
     pub(crate) last_modifier: LastModifier,
     pub current_display: String,
-    pub keystrokes: Vec<(char, bool)>,
+    pub keystrokes: Vec<TaggedKeystroke>,
     pub is_non_vietnamese: bool,
 }
 
@@ -45,8 +59,8 @@ pub struct WordSnapshot {
 pub struct TelexEngine {
     /// Raw characters of the syllable: (char, is_uppercase)
     pub raw_chars: Vec<(char, bool)>,
-    /// Keystrokes typed for the current word: (char, is_uppercase)
-    pub keystrokes: Vec<(char, bool)>,
+    /// Origin-tagged keystrokes typed for the current word
+    pub keystrokes: Vec<TaggedKeystroke>,
     /// Active tone applied to this syllable
     pub tone: Tone,
     /// Last applied modifier (for single-key undo on repeat)
@@ -100,7 +114,7 @@ impl TelexEngine {
 
     /// Commit the current word buffer into the word history stack (capped at 8)
     pub fn commit_current_word(&mut self) {
-        if !self.raw_chars.is_empty() || !self.keystrokes.is_empty() {
+        if !self.raw_chars.is_empty() {
             if self.history.len() >= 8 {
                 self.history.remove(0);
             }
@@ -133,8 +147,8 @@ impl TelexEngine {
     #[inline]
     pub fn has_camel_or_pascal_case(&self) -> bool {
         let mut seen_lower = false;
-        for &(_, is_upper) in &self.keystrokes {
-            if !is_upper {
+        for k in &self.keystrokes {
+            if !k.is_upper {
                 seen_lower = true;
             } else if seen_lower {
                 return true;
@@ -144,7 +158,7 @@ impl TelexEngine {
     }
 
     /// Check if word starts with foreign initial consonants
-    /// - Single invalid consonants: 'f', 'j', 'z'
+    /// - Single invalid consonants: 'f', 'j', 'z', 'w' (literal initial 'w' after undo)
     /// - Invalid 2-letter clusters: anything other than ch, gh, gi, kh, nh, ng, ph, qu, th, tr, dd
     /// - Invalid 3-letter clusters: anything other than ngh
     /// - 4+ initial consonants
@@ -156,7 +170,7 @@ impl TelexEngine {
 
         match initial_len {
             0 => false,
-            1 => matches!(self.raw_chars[0].0, 'f' | 'j' | 'z'),
+            1 => matches!(self.raw_chars[0].0, 'f' | 'j' | 'z' | 'w'),
             2 => !matches!(
                 (self.raw_chars[0].0, self.raw_chars[1].0),
                 ('c', 'h')
@@ -190,8 +204,8 @@ impl TelexEngine {
         // 1. Check if a tone is active and a vowel was just typed (e.g. 'cá' + 'e', 'mỏ' + 'e')
         // Exception: circumflex modifier on identical vowel (e.g. 'đé' + 'e' -> 'đế')
         if self.tone != Tone::None && !matches!(self.last_modifier, LastModifier::Circumflex { .. }) {
-            if let Some(&(last_c, _)) = self.keystrokes.last() {
-                if is_vowel_char(last_c) {
+            if let Some(last_k) = self.keystrokes.last() {
+                if is_vowel_char(last_k.ch) {
                     return true;
                 }
             }
@@ -201,11 +215,11 @@ impl TelexEngine {
         // e.g. 'post', 'test', 'cost', 'list', 'must', 'best', 'last', 'rest', 'text', 'next'
         if self.keystrokes.len() >= 3 {
             let len = self.keystrokes.len();
-            let c_prev = self.keystrokes[len - 2].0;
-            let c_last = self.keystrokes[len - 1].0;
+            let c_prev = self.keystrokes[len - 2].ch;
+            let c_last = self.keystrokes[len - 1].ch;
             if (c_prev == 's' || c_prev == 'x') && c_last == 't' {
                 // Preceded by a vowel
-                if self.keystrokes[..len - 2].iter().any(|&(c, _)| is_vowel_char(c)) {
+                if self.keystrokes[..len - 2].iter().any(|k| is_vowel_char(k.ch)) {
                     return true;
                 }
             }
@@ -286,7 +300,11 @@ impl TelexEngine {
         self.is_non_vietnamese = true;
         self.tone = Tone::None;
         self.last_modifier = LastModifier::None;
-        self.raw_chars = self.keystrokes.clone();
+        self.raw_chars = self.keystrokes.iter().map(|k| (k.ch, k.is_upper)).collect();
+        // In non-Vietnamese mode, all keystrokes are now literal characters
+        for (i, k) in self.keystrokes.iter_mut().enumerate() {
+            k.origin = KeystrokeOrigin::Char(i as u8);
+        }
         let raw_str = self.rebuild_raw_string();
         let action = self.compute_action(&raw_str, true);
         self.current_display = raw_str;
@@ -305,28 +323,36 @@ impl TelexEngine {
     pub fn rebuild_raw_string(&self) -> String {
         self.keystrokes
             .iter()
-            .map(|&(c, up)| if up { to_vietnamese_uppercase(c) } else { c })
+            .map(|k| if k.is_upper { to_vietnamese_uppercase(k.ch) } else { k.ch })
             .collect()
     }
 
-    /// Handle Backspace key: Smart Backspace Popping
-    /// - If active syllable buffer is non-empty: pop last rendered character / raw keystroke, re-evaluate display.
+    /// Handle Backspace key: Smart Backspace Popping with Origin-Tagged Alignment
+    /// - If active syllable buffer is non-empty: pop last rendered character, align keystrokes, re-evaluate display.
     /// - If active syllable buffer is empty and history is non-empty: pop most recent word from history back into active buffer.
     pub fn backspace(&mut self) {
-        if !self.keystrokes.is_empty() {
-            self.keystrokes.pop();
-        }
         if !self.raw_chars.is_empty() {
+            let popped_idx = self.raw_chars.len() - 1;
             self.raw_chars.pop();
             self.last_modifier = LastModifier::None;
+
             if self.raw_chars.is_empty() {
+                self.keystrokes.clear();
                 self.tone = Tone::None;
                 self.current_display.clear();
                 self.is_non_vietnamese = false;
             } else {
-                if !self.raw_chars.iter().any(|&(c, _)| is_vowel_char(c)) {
+                let has_vowel = self.raw_chars.iter().any(|&(c, _)| is_vowel_char(c));
+                if !has_vowel {
                     self.tone = Tone::None;
                 }
+
+                // Origin-tagged alignment: purge keystrokes belonging to popped char
+                self.keystrokes.retain(|k| match k.origin {
+                    KeystrokeOrigin::Char(idx) | KeystrokeOrigin::Modifier(idx) => (idx as usize) != popped_idx,
+                    KeystrokeOrigin::Tone => has_vowel && self.tone != Tone::None,
+                });
+
                 if self.is_non_vietnamese {
                     // Re-evaluate if remaining word is still non-Vietnamese
                     let still_foreign = self.has_camel_or_pascal_case()
@@ -360,6 +386,7 @@ impl TelexEngine {
             }
         } else {
             self.trailing_separators = 0;
+            self.keystrokes.clear();
         }
     }
 
@@ -384,21 +411,30 @@ impl TelexEngine {
 
         // 1. Check double-key undo for immediate repeat of modifier
         if let Some(action) = self.try_undo_repeat(lower, is_upper) {
-            self.keystrokes.push((lower, is_upper));
             return action;
         }
 
-        // 2. Record keystroke
-        self.keystrokes.push((lower, is_upper));
-
-        // 3. Check camelCase or PascalCase (e.g. isOmnibox, userId, getData, PascalCase)
-        if is_upper && self.has_camel_or_pascal_case() {
+        // 2. Check camelCase or PascalCase (e.g. isOmnibox, userId, getData, PascalCase)
+        let is_camel = is_upper && self.keystrokes.iter().any(|k| !k.is_upper);
+        if is_camel {
+            let idx = self.raw_chars.len() as u8;
+            self.keystrokes.push(TaggedKeystroke {
+                ch: lower,
+                is_upper,
+                origin: KeystrokeOrigin::Char(idx),
+            });
             return self.trigger_rollback();
         }
 
-        // 4. If already marked as non-Vietnamese, pass-through raw
+        // 3. If already marked as non-Vietnamese, pass-through raw
         if self.is_non_vietnamese || self.has_literal_z() {
+            let idx = self.raw_chars.len() as u8;
             self.raw_chars.push((lower, is_upper));
+            self.keystrokes.push(TaggedKeystroke {
+                ch: lower,
+                is_upper,
+                origin: KeystrokeOrigin::Char(idx),
+            });
             self.last_modifier = LastModifier::None;
             let new_display = self.rebuild_raw_string();
             let action = self.compute_action(&new_display, false);
@@ -406,33 +442,40 @@ impl TelexEngine {
             return action;
         }
 
-        // 5. Check foreign initial consonants (e.g. f, j, z, or clusters cl, pr, st, str, sw...)
+        // 4. Check foreign initial consonants (e.g. f, j, z, w after undo, or clusters cl, pr, st, str, sw...)
         if self.has_foreign_initial_consonants() {
+            let idx = self.raw_chars.len() as u8;
+            self.raw_chars.push((lower, is_upper));
+            self.keystrokes.push(TaggedKeystroke {
+                ch: lower,
+                is_upper,
+                origin: KeystrokeOrigin::Char(idx),
+            });
             return self.trigger_rollback();
         }
 
-        // 6. Check 'd' stroke: 'd' + 'd' -> 'đ'
+        // 5. Check 'd' stroke: 'd' + 'd' -> 'đ'
         if lower == 'd' {
             if let Some(action) = self.try_stroke_d(is_upper) {
                 return self.post_process_transform(action);
             }
         }
 
-        // 7. Check vowel circumflex: 'aa' -> 'â', 'ee' -> 'ê', 'oo' -> 'ô'
+        // 6. Check vowel circumflex: 'aa' -> 'â', 'ee' -> 'ê', 'oo' -> 'ô'
         if lower == 'a' || lower == 'e' || lower == 'o' {
             if let Some(action) = self.try_circumflex(lower, is_upper) {
                 return self.post_process_transform(action);
             }
         }
 
-        // 8. Check horn / breve ('w')
+        // 7. Check horn / breve ('w')
         if lower == 'w' {
             if let Some(action) = self.try_horn_breve(is_upper) {
                 return self.post_process_transform(action);
             }
         }
 
-        // 9. Check tone keys: 's', 'f', 'r', 'x', 'j', 'z'
+        // 8. Check tone keys: 's', 'f', 'r', 'x', 'j', 'z'
         let tone = match lower {
             's' => Some(Tone::Acute),
             'f' => Some(Tone::Grave),
@@ -449,12 +492,16 @@ impl TelexEngine {
             }
         }
 
-        // 10. Default: append character to word buffer
+        // 9. Default: append character to word buffer
+        let idx = self.raw_chars.len() as u8;
         self.raw_chars.push((lower, is_upper));
+        self.keystrokes.push(TaggedKeystroke {
+            ch: lower,
+            is_upper,
+            origin: KeystrokeOrigin::Char(idx),
+        });
         self.last_modifier = LastModifier::None;
 
-        // Check if appending this character resulted in an invalid syllable structure
-        // (e.g. V-C-V as in 'case', 'more', 'code', 'time', or invalid final consonant as in 'build', 'bug', 'web')
         if self.has_invalid_syllable_structure() {
             return self.trigger_rollback();
         }
@@ -539,6 +586,17 @@ impl TelexEngine {
         }
 
         self.last_modifier = LastModifier::None;
+        self.keystrokes = self
+            .raw_chars
+            .iter()
+            .enumerate()
+            .map(|(i, &(c, up))| TaggedKeystroke {
+                ch: c,
+                is_upper: up,
+                origin: KeystrokeOrigin::Char(i as u8),
+            })
+            .collect();
+
         let new_display = self.rebuild_display();
         let action = self.compute_action(&new_display, true);
         self.current_display = new_display;
@@ -551,6 +609,11 @@ impl TelexEngine {
             if last_c == 'd' {
                 self.raw_chars[idx] = ('đ', is_upper || last_up);
                 self.last_modifier = LastModifier::StrokeD { idx };
+                self.keystrokes.push(TaggedKeystroke {
+                    ch: 'd',
+                    is_upper,
+                    origin: KeystrokeOrigin::Modifier(idx as u8),
+                });
 
                 let new_display = self.rebuild_display();
                 let action = self.compute_action(&new_display, true);
@@ -587,6 +650,11 @@ impl TelexEngine {
 
                 self.raw_chars[i] = (modified_char, up || is_upper);
                 self.last_modifier = LastModifier::Circumflex { idx: i, orig_char: lower };
+                self.keystrokes.push(TaggedKeystroke {
+                    ch: lower,
+                    is_upper,
+                    origin: KeystrokeOrigin::Modifier(i as u8),
+                });
 
                 let new_display = self.rebuild_display();
                 let action = self.compute_action(&new_display, true);
@@ -610,6 +678,11 @@ impl TelexEngine {
         if self.raw_chars.is_empty() {
             self.raw_chars.push(('ư', is_upper));
             self.last_modifier = LastModifier::HornWStandalone { idx: 0 };
+            self.keystrokes.push(TaggedKeystroke {
+                ch: 'w',
+                is_upper,
+                origin: KeystrokeOrigin::Char(0),
+            });
 
             let new_display = self.rebuild_display();
             let action = self.compute_action(&new_display, true);
@@ -629,6 +702,11 @@ impl TelexEngine {
             if is_quo {
                 self.raw_chars[idx_o] = ('ơ', up_o);
                 self.last_modifier = LastModifier::HornWSingle { idx: idx_o, orig_char: 'o' };
+                self.keystrokes.push(TaggedKeystroke {
+                    ch: 'w',
+                    is_upper,
+                    origin: KeystrokeOrigin::Modifier(idx_o as u8),
+                });
                 let new_display = self.rebuild_display();
                 let action = self.compute_action(&new_display, true);
                 self.current_display = new_display;
@@ -654,6 +732,11 @@ impl TelexEngine {
                 idx2: idx_o,
                 orig2: 'o',
             };
+            self.keystrokes.push(TaggedKeystroke {
+                ch: 'w',
+                is_upper,
+                origin: KeystrokeOrigin::Modifier(idx_o as u8),
+            });
 
             let new_display = self.rebuild_display();
             let action = self.compute_action(&new_display, true);
@@ -673,6 +756,11 @@ impl TelexEngine {
             if is_qua {
                 self.raw_chars[idx_a] = ('ă', up_a);
                 self.last_modifier = LastModifier::HornWSingle { idx: idx_a, orig_char: 'a' };
+                self.keystrokes.push(TaggedKeystroke {
+                    ch: 'w',
+                    is_upper,
+                    origin: KeystrokeOrigin::Modifier(idx_a as u8),
+                });
                 let new_display = self.rebuild_display();
                 let action = self.compute_action(&new_display, true);
                 self.current_display = new_display;
@@ -687,6 +775,11 @@ impl TelexEngine {
                 idx2: idx_a,
                 orig2: 'a',
             };
+            self.keystrokes.push(TaggedKeystroke {
+                ch: 'w',
+                is_upper,
+                origin: KeystrokeOrigin::Modifier(idx_a as u8),
+            });
 
             let new_display = self.rebuild_display();
             let action = self.compute_action(&new_display, true);
@@ -697,32 +790,24 @@ impl TelexEngine {
         // 4. Single vowel horn/breve ('u'->'ư', 'o'->'ơ', 'a'->'ă')
         for i in (0..self.raw_chars.len()).rev() {
             let (c, up) = self.raw_chars[i];
-            match c {
-                'u' => {
-                    self.raw_chars[i] = ('ư', up || is_upper);
-                    self.last_modifier = LastModifier::HornWSingle { idx: i, orig_char: 'u' };
-                    let new_display = self.rebuild_display();
-                    let action = self.compute_action(&new_display, true);
-                    self.current_display = new_display;
-                    return Some(action);
-                }
-                'o' => {
-                    self.raw_chars[i] = ('ơ', up || is_upper);
-                    self.last_modifier = LastModifier::HornWSingle { idx: i, orig_char: 'o' };
-                    let new_display = self.rebuild_display();
-                    let action = self.compute_action(&new_display, true);
-                    self.current_display = new_display;
-                    return Some(action);
-                }
-                'a' => {
-                    self.raw_chars[i] = ('ă', up || is_upper);
-                    self.last_modifier = LastModifier::HornWSingle { idx: i, orig_char: 'a' };
-                    let new_display = self.rebuild_display();
-                    let action = self.compute_action(&new_display, true);
-                    self.current_display = new_display;
-                    return Some(action);
-                }
-                _ => {}
+            let target = match c {
+                'u' => Some('ư'),
+                'o' => Some('ơ'),
+                'a' => Some('ă'),
+                _ => None,
+            };
+            if let Some(mod_c) = target {
+                self.raw_chars[i] = (mod_c, up || is_upper);
+                self.last_modifier = LastModifier::HornWSingle { idx: i, orig_char: c };
+                self.keystrokes.push(TaggedKeystroke {
+                    ch: 'w',
+                    is_upper,
+                    origin: KeystrokeOrigin::Modifier(i as u8),
+                });
+                let new_display = self.rebuild_display();
+                let action = self.compute_action(&new_display, true);
+                self.current_display = new_display;
+                return Some(action);
             }
         }
 
@@ -757,6 +842,11 @@ impl TelexEngine {
             let removed_tone = self.tone;
             self.tone = Tone::None;
             self.last_modifier = LastModifier::ToneRemoved { removed_tone };
+            self.keystrokes.push(TaggedKeystroke {
+                ch: 'z',
+                is_upper: false,
+                origin: KeystrokeOrigin::Tone,
+            });
 
             let new_display = self.rebuild_display();
             let action = self.compute_action(&new_display, true);
@@ -772,8 +862,22 @@ impl TelexEngine {
             return None;
         }
 
+        let tone_ch = match target_tone {
+            Tone::Acute => 's',
+            Tone::Grave => 'f',
+            Tone::Hook => 'r',
+            Tone::Tilde => 'x',
+            Tone::Dot => 'j',
+            Tone::None => 'z',
+        };
+
         self.tone = target_tone;
         self.last_modifier = LastModifier::Tone(target_tone);
+        self.keystrokes.push(TaggedKeystroke {
+            ch: tone_ch,
+            is_upper: false,
+            origin: KeystrokeOrigin::Tone,
+        });
 
         let new_display = self.rebuild_display();
         let action = self.compute_action(&new_display, true);
@@ -1622,5 +1726,153 @@ mod tests {
 
         // Exact match without transform -> PassThrough
         assert_eq!(engine.compute_action("viet", false), EngineAction::PassThrough);
+    }
+
+    #[test]
+    fn test_undo_then_rollback_all_modifiers() {
+        // Horn standalone
+        assert_eq!(type_word("wwanna"), "wanna");
+        assert_eq!(type_word("wweek"), "week");
+        assert_eq!(type_word("wwest"), "west");
+        assert_eq!(type_word("wwall"), "wall");
+
+        // Initial literal 'w' foreign-consonant protection after undo
+        assert_eq!(type_word("wwas"), "was");
+        assert_eq!(type_word("wwar"), "war");
+        assert_eq!(type_word("wword"), "word");
+        assert_eq!(type_word("wworld"), "world");
+
+        // Circumflex undo
+        assert_eq!(type_word("boook"), "book");
+        assert_eq!(type_word("goood"), "good");
+        assert_eq!(type_word("booot"), "boot");
+        assert_eq!(type_word("seeed"), "seed");
+        assert_eq!(type_word("keeep"), "keep");
+        assert_eq!(type_word("deeep"), "deep");
+
+        // Horn single / pair undo
+        assert_eq!(type_word("owwl"), "owl");
+        assert_eq!(type_word("owwner"), "owner");
+        assert_eq!(type_word("awwesome"), "awesome");
+        assert_eq!(type_word("awwful"), "awful");
+
+        // Stroke-D undo
+        assert_eq!(type_word("ddday"), "dday");
+        assert_eq!(type_word("dddanger"), "ddanger");
+
+        // Tone key undo
+        assert_eq!(type_word("assk"), "ask");
+        assert_eq!(type_word("passt"), "past");
+        assert_eq!(type_word("passs"), "pass");
+        assert_eq!(type_word("offfice"), "office");
+        assert_eq!(type_word("errror"), "error");
+        assert_eq!(type_word("taxxi"), "taxi");
+        assert_eq!(type_word("taxx"), "tax");
+    }
+
+    #[test]
+    fn test_backspace_ghost_keystrokes_and_alignment() {
+        let mut engine = TelexEngine::new();
+        let mut output = String::new();
+
+        let type_str = |eng: &mut TelexEngine, out: &mut String, s: &str| {
+            for ch in s.chars() {
+                match eng.process_char(ch) {
+                    EngineAction::PassThrough => out.push(ch),
+                    EngineAction::Transform { delete_count, replacement } => {
+                        for _ in 0..delete_count { out.pop(); }
+                        out.push_str(&replacement);
+                    }
+                    EngineAction::Reset => out.push(ch),
+                }
+            }
+        };
+
+        let press_bs = |eng: &mut TelexEngine, out: &mut String| {
+            out.pop();
+            eng.backspace();
+        };
+
+        // 1. dd -> đ -> BS -> like -> like (no dlike ghost)
+        type_str(&mut engine, &mut output, "dd");
+        assert_eq!(output, "đ");
+        press_bs(&mut engine, &mut output);
+        assert_eq!(output, "");
+        assert!(engine.raw_chars.is_empty());
+        assert!(engine.keystrokes.is_empty());
+        type_str(&mut engine, &mut output, "like");
+        assert_eq!(output, "like");
+
+        // 2. aa -> â -> BS -> time -> time (no atime ghost)
+        engine.reset(); output.clear();
+        type_str(&mut engine, &mut output, "aa");
+        assert_eq!(output, "â");
+        press_bs(&mut engine, &mut output);
+        assert_eq!(output, "");
+        assert!(engine.raw_chars.is_empty());
+        assert!(engine.keystrokes.is_empty());
+        type_str(&mut engine, &mut output, "time");
+        assert_eq!(output, "time");
+
+        // 3. cas -> cá -> BS -> ode -> code (no caode ghost)
+        engine.reset(); output.clear();
+        type_str(&mut engine, &mut output, "cas");
+        assert_eq!(output, "cá");
+        press_bs(&mut engine, &mut output);
+        assert_eq!(output, "c");
+        type_str(&mut engine, &mut output, "ode");
+        assert_eq!(output, "code");
+
+        // 4. toans -> toán -> BS -> d -> toad (no toand resurrection)
+        engine.reset(); output.clear();
+        type_str(&mut engine, &mut output, "toans");
+        assert_eq!(output, "toán");
+        press_bs(&mut engine, &mut output);
+        assert_eq!(output, "toá");
+        type_str(&mut engine, &mut output, "d");
+        assert_eq!(output, "toasd");
+    }
+
+    #[test]
+    fn test_state_sync_deterministic_fuzz() {
+        // Deterministic linear-congruential generator for reproducible fuzz testing
+        let mut seed: u64 = 0xDEADBEEFCAFE;
+        let mut next_rand = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 32) as u32
+        };
+
+        let alphabet = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z'];
+
+        for _ in 0..100 {
+            let mut engine = TelexEngine::new();
+            let mut output = String::new();
+
+            for _ in 0..50 {
+                let op = next_rand() % 4;
+                if op == 0 && !output.is_empty() {
+                    output.pop();
+                    engine.backspace();
+                } else {
+                    let ch = alphabet[(next_rand() as usize) % alphabet.len()];
+                    match engine.process_char(ch) {
+                        EngineAction::PassThrough => output.push(ch),
+                        EngineAction::Transform { delete_count, replacement } => {
+                            for _ in 0..delete_count.min(output.len()) { output.pop(); }
+                            output.push_str(&replacement);
+                        }
+                        EngineAction::Reset => {
+                            output.clear();
+                        }
+                    }
+                }
+
+                // Invariant: If raw_chars is empty, keystrokes MUST be empty (no ghost keys)
+                if engine.raw_chars.is_empty() {
+                    assert!(engine.keystrokes.is_empty(), "Ghost keystrokes detected when raw_chars is empty!");
+                    assert_eq!(engine.tone, Tone::None);
+                }
+            }
+        }
     }
 }
