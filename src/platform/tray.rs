@@ -1,4 +1,4 @@
-//! System Tray Icon and Context Menu using Windows-rs
+//! System Tray Icon and Context Menu using Windows-rs.
 
 use windows::core::w;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -17,7 +17,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     MF_SEPARATOR, MF_STRING, MF_UNCHECKED, TPM_BOTTOMALIGN, TPM_RIGHTBUTTON,
 };
 
-use crate::hook::{toggle_vietnamese_mode, VIETNAMESE_MODE};
+use super::hook::{toggle_vietnamese_mode, VIETNAMESE_MODE};
 
 pub const WM_APP_TRAY_MSG: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 1;
 
@@ -36,15 +36,19 @@ impl TrayIcon {
         let hicon_v = create_letter_icon('V', 0x002020DC)?; // Red background (BGR: 0xDC2020)
         let hicon_e = create_letter_icon('E', 0x00DC7020)?; // Blue background (BGR: 0x2070DC)
 
-        let mut nid = NOTIFYICONDATAW::default();
-        nid.cbSize = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
-        nid.hWnd = hwnd;
-        nid.uID = 1;
-        nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
-        nid.uCallbackMessage = WM_APP_TRAY_MSG;
-        nid.hIcon = hicon_v;
+        let mut nid = NOTIFYICONDATAW {
+            cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
+            hWnd: hwnd,
+            uID: 1,
+            uFlags: NIF_MESSAGE | NIF_ICON | NIF_TIP,
+            uCallbackMessage: WM_APP_TRAY_MSG,
+            hIcon: hicon_v,
+            ..Default::default()
+        };
 
-        let tip = "TelexRS - Vietnamese (Telex)\0".encode_utf16().collect::<Vec<u16>>();
+        let tip = "TelexRS - Vietnamese (Telex)\0"
+            .encode_utf16()
+            .collect::<Vec<u16>>();
         let len = tip.len().min(nid.szTip.len());
         nid.szTip[..len].copy_from_slice(&tip[..len]);
 
@@ -62,7 +66,11 @@ impl TrayIcon {
 
     /// Update tray icon based on current mode
     pub fn update_mode(&mut self, is_viet: bool) {
-        self.nid.hIcon = if is_viet { self.hicon_v } else { self.hicon_e };
+        self.nid.hIcon = if is_viet {
+            self.hicon_v
+        } else {
+            self.hicon_e
+        };
 
         let tip_str = if is_viet {
             "TelexRS - Vietnamese (Telex)\0"
@@ -107,7 +115,11 @@ impl TrayIcon {
             };
 
             let is_viet = VIETNAMESE_MODE.load(std::sync::atomic::Ordering::Relaxed);
-            let check_flag = if is_viet { MF_CHECKED } else { MF_UNCHECKED };
+            let check_flag = if is_viet {
+                MF_CHECKED
+            } else {
+                MF_UNCHECKED
+            };
 
             let _ = AppendMenuW(
                 hmenu,
@@ -126,7 +138,9 @@ impl TrayIcon {
 
             let cmd = TrackPopupMenu(
                 hmenu,
-                TPM_RIGHTBUTTON | TPM_BOTTOMALIGN | windows::Win32::UI::WindowsAndMessaging::TPM_RETURNCMD,
+                TPM_RIGHTBUTTON
+                    | TPM_BOTTOMALIGN
+                    | windows::Win32::UI::WindowsAndMessaging::TPM_RETURNCMD,
                 cursor_pos.x,
                 cursor_pos.y,
                 0,
@@ -175,7 +189,12 @@ fn create_letter_icon(letter: char, bgr_color: u32) -> windows::core::Result<HIC
 
         // 1. Draw colored square background
         let brush = CreateSolidBrush(windows::Win32::Foundation::COLORREF(bgr_color));
-        let rect = RECT { left: 0, top: 0, right: width, bottom: height };
+        let rect = RECT {
+            left: 0,
+            top: 0,
+            right: width,
+            bottom: height,
+        };
         FillRect(mem_dc, &rect, brush);
         let _ = DeleteObject(brush);
 
@@ -203,7 +222,12 @@ fn create_letter_icon(letter: char, bgr_color: u32) -> windows::core::Result<HIC
 
         let mut text_buf = [letter as u16, 0];
         let mut text_rect = rect;
-        DrawTextW(mem_dc, &mut text_buf[..1], &mut text_rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        DrawTextW(
+            mem_dc,
+            &mut text_buf[..1],
+            &mut text_rect,
+            DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+        );
 
         SelectObject(mem_dc, old_font);
         let _ = DeleteObject(font);

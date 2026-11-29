@@ -35,15 +35,3 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
-
-[[bin]]
-name = "telexrs"
-path = "src/bin/telexrs.rs"
-
-[[bin]]
-name = "unikey-rs"
-path = "src/bin/unikey-rs.rs"
-
-[[bin]]
-name = "unirust"
-path = "src/bin/unirust.rs"
