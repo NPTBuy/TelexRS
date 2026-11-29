@@ -220,6 +220,7 @@ static ENGINE: Mutex<Option<TelexEngine>> = Mutex::new(None);
 /// Track Shift + Ctrl key states for hotkey toggling
 static CTRL_PRESSED: AtomicBool = AtomicBool::new(false);
 static SHIFT_PRESSED: AtomicBool = AtomicBool::new(false);
+static CTRL_SHIFT_DIRTY: AtomicBool = AtomicBool::new(false);
 
 /// Optional HWND stored as isize to notify of mode toggles (updates tray icon)
 static NOTIFY_HWND: Mutex<Option<isize>> = Mutex::new(None);
@@ -232,16 +233,17 @@ fn check_foreground_window() {
         let fg_hwnd = GetForegroundWindow();
         let fg_val = fg_hwnd.0 as isize;
         if fg_val != 0 {
-            let mut last_guard = LAST_FOREGROUND_HWND.lock().unwrap();
-            if let Some(last) = *last_guard {
-                if last != fg_val {
+            if let Ok(mut last_guard) = LAST_FOREGROUND_HWND.lock() {
+                if let Some(last) = *last_guard {
+                    if last != fg_val {
+                        *last_guard = Some(fg_val);
+                        drop(last_guard);
+                        hard_reset_engine();
+                        return;
+                    }
+                } else {
                     *last_guard = Some(fg_val);
-                    drop(last_guard);
-                    hard_reset_engine();
-                    return;
                 }
-            } else {
-                *last_guard = Some(fg_val);
             }
         }
     }
@@ -253,11 +255,13 @@ pub fn install_keyboard_hook(notify_hwnd: Option<HWND>) -> windows::core::Result
     spawn_omnibox_detector();
 
     {
-        let mut hwnd_guard = NOTIFY_HWND.lock().unwrap();
-        *hwnd_guard = notify_hwnd.map(|h| h.0 as isize);
+        if let Ok(mut hwnd_guard) = NOTIFY_HWND.lock() {
+            *hwnd_guard = notify_hwnd.map(|h| h.0 as isize);
+        }
 
-        let mut engine_guard = ENGINE.lock().unwrap();
-        *engine_guard = Some(TelexEngine::new());
+        if let Ok(mut engine_guard) = ENGINE.lock() {
+            *engine_guard = Some(TelexEngine::new());
+        }
     }
 
     unsafe {
@@ -267,8 +271,9 @@ pub fn install_keyboard_hook(notify_hwnd: Option<HWND>) -> windows::core::Result
             None,
             0,
         )?;
-        let mut kbd_guard = KBD_HOOK.lock().unwrap();
-        *kbd_guard = Some(kbd_hook.0 as isize);
+        if let Ok(mut kbd_guard) = KBD_HOOK.lock() {
+            *kbd_guard = Some(kbd_hook.0 as isize);
+        }
 
         let mouse_hook = SetWindowsHookExW(
             WH_MOUSE_LL,
@@ -276,8 +281,9 @@ pub fn install_keyboard_hook(notify_hwnd: Option<HWND>) -> windows::core::Result
             None,
             0,
         )?;
-        let mut mouse_guard = MOUSE_HOOK.lock().unwrap();
-        *mouse_guard = Some(mouse_hook.0 as isize);
+        if let Ok(mut mouse_guard) = MOUSE_HOOK.lock() {
+            *mouse_guard = Some(mouse_hook.0 as isize);
+        }
     }
 
     Ok(())
@@ -285,19 +291,21 @@ pub fn install_keyboard_hook(notify_hwnd: Option<HWND>) -> windows::core::Result
 
 /// Uninstall low-level keyboard and mouse hooks
 pub fn uninstall_keyboard_hook() {
-    let mut kbd_guard = KBD_HOOK.lock().unwrap();
-    if let Some(hook_val) = kbd_guard.take() {
-        unsafe {
-            let hook = HHOOK(hook_val as *mut core::ffi::c_void);
-            let _ = UnhookWindowsHookEx(hook);
+    if let Ok(mut kbd_guard) = KBD_HOOK.lock() {
+        if let Some(hook_val) = kbd_guard.take() {
+            unsafe {
+                let hook = HHOOK(hook_val as *mut core::ffi::c_void);
+                let _ = UnhookWindowsHookEx(hook);
+            }
         }
     }
 
-    let mut mouse_guard = MOUSE_HOOK.lock().unwrap();
-    if let Some(hook_val) = mouse_guard.take() {
-        unsafe {
-            let hook = HHOOK(hook_val as *mut core::ffi::c_void);
-            let _ = UnhookWindowsHookEx(hook);
+    if let Ok(mut mouse_guard) = MOUSE_HOOK.lock() {
+        if let Some(hook_val) = mouse_guard.take() {
+            unsafe {
+                let hook = HHOOK(hook_val as *mut core::ffi::c_void);
+                let _ = UnhookWindowsHookEx(hook);
+            }
         }
     }
 }
@@ -363,6 +371,49 @@ fn is_word_separator_key(vk: VIRTUAL_KEY) -> bool {
         || vk == VK_OEM_MINUS
 }
 
+/// Process Ctrl + Shift hotkey state machine.
+/// Returns true if Vietnamese mode should be toggled (triggered on key-up of clean modifier sequence).
+pub(crate) fn process_hotkey_event(vk: VIRTUAL_KEY, is_key_down: bool) -> bool {
+    let is_ctrl = vk == VK_CONTROL || vk == VK_LCONTROL || vk == VK_RCONTROL;
+    let is_shift = vk == VK_SHIFT || vk == VK_LSHIFT || vk == VK_RSHIFT;
+
+    if is_ctrl || is_shift {
+        if is_key_down {
+            if is_ctrl {
+                if !SHIFT_PRESSED.load(Ordering::Relaxed) {
+                    CTRL_SHIFT_DIRTY.store(false, Ordering::Relaxed);
+                }
+                CTRL_PRESSED.store(true, Ordering::SeqCst);
+            } else {
+                if !CTRL_PRESSED.load(Ordering::Relaxed) {
+                    CTRL_SHIFT_DIRTY.store(false, Ordering::Relaxed);
+                }
+                SHIFT_PRESSED.store(true, Ordering::SeqCst);
+            }
+            false
+        } else {
+            let triggered = CTRL_PRESSED.load(Ordering::SeqCst)
+                && SHIFT_PRESSED.load(Ordering::SeqCst)
+                && !CTRL_SHIFT_DIRTY.swap(true, Ordering::SeqCst);
+
+            if is_ctrl {
+                CTRL_PRESSED.store(false, Ordering::SeqCst);
+            } else {
+                SHIFT_PRESSED.store(false, Ordering::SeqCst);
+            }
+            if !CTRL_PRESSED.load(Ordering::SeqCst) && !SHIFT_PRESSED.load(Ordering::SeqCst) {
+                CTRL_SHIFT_DIRTY.store(false, Ordering::SeqCst);
+            }
+            triggered
+        }
+    } else {
+        if is_key_down && (CTRL_PRESSED.load(Ordering::Relaxed) || SHIFT_PRESSED.load(Ordering::Relaxed)) {
+            CTRL_SHIFT_DIRTY.store(true, Ordering::Relaxed);
+        }
+        false
+    }
+}
+
 /// Low-level keyboard hook callback procedure
 unsafe extern "system" fn low_level_keyboard_proc(
     n_code: i32,
@@ -388,19 +439,10 @@ unsafe extern "system" fn low_level_keyboard_proc(
     let is_key_down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
     let vk = VIRTUAL_KEY(kbd_struct.vkCode as u16);
 
-    // 3. Track Ctrl + Shift for Hotkey Toggle (Ctrl + Shift switches Mode)
-    if vk == VK_CONTROL || vk == VK_LCONTROL || vk == VK_RCONTROL {
-        CTRL_PRESSED.store(is_key_down, Ordering::SeqCst);
-    } else if vk == VK_SHIFT || vk == VK_LSHIFT || vk == VK_RSHIFT {
-        let was_shift_down = SHIFT_PRESSED.load(Ordering::SeqCst);
-        SHIFT_PRESSED.store(is_key_down, Ordering::SeqCst);
-
-        // If Ctrl is held and Shift is pressed down: toggle mode!
-        if is_key_down && !was_shift_down && CTRL_PRESSED.load(Ordering::SeqCst) {
-            toggle_vietnamese_mode();
-            hard_reset_engine();
-            return CallNextHookEx(None, n_code, w_param, l_param);
-        }
+    // 3. Track Ctrl + Shift for Hotkey Toggle (trigger on key-up only if clean)
+    if process_hotkey_event(vk, is_key_down) {
+        toggle_vietnamese_mode();
+        hard_reset_engine();
     }
 
     // Only process key-down events for typing transforms
@@ -861,5 +903,32 @@ mod tests {
         ];
         let moz_str: Vec<u16> = "MozillaWindowClass".encode_utf16().collect();
         assert_eq!(MOZILLA_CLASS, moz_str.as_slice());
+    }
+
+    #[test]
+    fn test_ctrl_shift_hotkey_clean_toggle() {
+        // Reset state
+        CTRL_PRESSED.store(false, Ordering::SeqCst);
+        SHIFT_PRESSED.store(false, Ordering::SeqCst);
+        CTRL_SHIFT_DIRTY.store(false, Ordering::SeqCst);
+
+        // 1. Clean Ctrl down -> Shift down -> Shift up (should toggle on key-up)
+        assert!(!process_hotkey_event(VK_LCONTROL, true));
+        assert!(!process_hotkey_event(VK_LSHIFT, true));
+        assert!(process_hotkey_event(VK_LSHIFT, false)); // Triggered!
+        assert!(!process_hotkey_event(VK_LCONTROL, false)); // Second key-up does NOT re-trigger
+
+        // 2. Dirty combo: Ctrl down -> Shift down -> 'T' down -> Shift up -> Ctrl up (should NOT toggle)
+        assert!(!process_hotkey_event(VK_LCONTROL, true));
+        assert!(!process_hotkey_event(VK_LSHIFT, true));
+        assert!(!process_hotkey_event(VIRTUAL_KEY(0x54), true)); // 'T' key down
+        assert!(!process_hotkey_event(VK_LSHIFT, false)); // Should NOT trigger!
+        assert!(!process_hotkey_event(VK_LCONTROL, false)); // Should NOT trigger!
+
+        // 3. Reverse order: Shift down -> Ctrl down -> Ctrl up (should toggle on key-up)
+        assert!(!process_hotkey_event(VK_LSHIFT, true));
+        assert!(!process_hotkey_event(VK_LCONTROL, true));
+        assert!(process_hotkey_event(VK_LCONTROL, false)); // Triggered!
+        assert!(!process_hotkey_event(VK_LSHIFT, false)); // Second key-up does NOT re-trigger
     }
 }

@@ -17,8 +17,10 @@ fn main() {
             for p in std::env::split_paths(&path) {
                 let rc = p.join("rc.exe");
                 if rc.exists() {
-                    res.set_toolkit_path(p.to_str().unwrap());
-                    break;
+                    if let Some(p_str) = p.to_str() {
+                        res.set_toolkit_path(p_str);
+                        break;
+                    }
                 }
             }
         }

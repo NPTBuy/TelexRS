@@ -149,42 +149,31 @@ impl TelexEngine {
     /// - Invalid 3-letter clusters: anything other than ngh
     /// - 4+ initial consonants
     pub fn has_foreign_initial_consonants(&self) -> bool {
-        let chars: Vec<char> = self.raw_chars.iter().map(|&(c, _)| c).collect();
-        let vowel_pos = chars.iter().position(|&c| is_vowel_char(c));
-        let initial_len = match vowel_pos {
+        let initial_len = match self.raw_chars.iter().position(|&(c, _)| is_vowel_char(c)) {
             Some(pos) => pos,
-            None => chars.len(),
+            None => self.raw_chars.len(),
         };
 
-        if initial_len == 0 {
-            return false;
+        match initial_len {
+            0 => false,
+            1 => matches!(self.raw_chars[0].0, 'f' | 'j' | 'z'),
+            2 => !matches!(
+                (self.raw_chars[0].0, self.raw_chars[1].0),
+                ('c', 'h')
+                    | ('g', 'h')
+                    | ('g', 'i')
+                    | ('k', 'h')
+                    | ('n', 'h')
+                    | ('n', 'g')
+                    | ('p', 'h')
+                    | ('q', 'u')
+                    | ('t', 'h')
+                    | ('t', 'r')
+                    | ('d', 'd')
+            ),
+            3 => (self.raw_chars[0].0, self.raw_chars[1].0, self.raw_chars[2].0) != ('n', 'g', 'h'),
+            _ => true,
         }
-
-        let initials = &chars[..initial_len];
-
-        // 1 initial consonant
-        if initials.len() == 1 {
-            let c = initials[0];
-            return c == 'f' || c == 'j' || c == 'z';
-        }
-
-        // 2 initial consonants
-        if initials.len() == 2 {
-            let s: String = initials.iter().collect();
-            return !matches!(
-                s.as_str(),
-                "ch" | "gh" | "gi" | "kh" | "nh" | "ng" | "ph" | "qu" | "th" | "tr" | "dd"
-            );
-        }
-
-        // 3 initial consonants
-        if initials.len() == 3 {
-            let s: String = initials.iter().collect();
-            return s != "ngh";
-        }
-
-        // 4+ initial consonants
-        true
     }
 
     /// Check if active syllable buffer violates Vietnamese syllable structure:
@@ -953,26 +942,28 @@ impl TelexEngine {
             return EngineAction::PassThrough;
         }
 
-        // Find common prefix length
-        let prev_chars: Vec<char> = self.current_display.chars().collect();
-        let new_chars: Vec<char> = new_display.chars().collect();
+        // Find common prefix without collecting chars into heap Vec
+        let mut common_prefix_bytes = 0;
+        let mut common_prefix_chars = 0;
 
-        let mut common_prefix_len = 0;
-        let min_len = prev_chars.len().min(new_chars.len());
-
-        while common_prefix_len < min_len && prev_chars[common_prefix_len] == new_chars[common_prefix_len] {
-            common_prefix_len += 1;
+        for (c1, c2) in self.current_display.chars().zip(new_display.chars()) {
+            if c1 == c2 {
+                common_prefix_chars += 1;
+                common_prefix_bytes += c1.len_utf8();
+            } else {
+                break;
+            }
         }
 
-        let delete_count = prev_chars.len() - common_prefix_len;
-        let replacement: String = new_chars[common_prefix_len..].iter().collect();
+        let delete_count = self.current_display.chars().count() - common_prefix_chars;
+        let replacement = &new_display[common_prefix_bytes..];
 
         if delete_count == 0 && replacement.chars().count() == 1 && !is_transform {
             EngineAction::PassThrough
         } else {
             EngineAction::Transform {
                 delete_count,
-                replacement,
+                replacement: replacement.to_string(),
             }
         }
     }
@@ -1608,5 +1599,28 @@ mod tests {
         }
         assert_eq!(output, "cá");
         assert_eq!(engine.current_display, "cá");
+    }
+
+    #[test]
+    fn test_compute_action_prefix_logic() {
+        let mut engine = TelexEngine::new();
+        engine.current_display = "vi".to_string();
+
+        // 1 char append without transform -> PassThrough
+        assert_eq!(engine.compute_action("vie", false), EngineAction::PassThrough);
+
+        // Transformation with multi-byte unicode
+        engine.current_display = "viet".to_string();
+        let action = engine.compute_action("việt", true);
+        match action {
+            EngineAction::Transform { delete_count, replacement } => {
+                assert_eq!(delete_count, 2);
+                assert_eq!(replacement, "ệt");
+            }
+            _ => panic!("Expected Transform"),
+        }
+
+        // Exact match without transform -> PassThrough
+        assert_eq!(engine.compute_action("viet", false), EngineAction::PassThrough);
     }
 }

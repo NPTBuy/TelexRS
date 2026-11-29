@@ -1,6 +1,6 @@
 [package]
 name = "telexrs"
-version = "0.1.4"
+version = "0.1.5"
 edition = "2021"
 build = "build.rs"
 authors = ["Phạm Ngọc Trí (NPTBuy) <tri.phamngoc2006@gmail.com>"]

@@ -2,11 +2,6 @@
 
 pub mod engine;
 pub mod hook;
-pub mod platform {
-    pub mod hook {
-        pub use crate::hook::*;
-    }
-}
 pub mod tray;
 
 use windows::core::w;

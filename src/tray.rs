@@ -90,9 +90,8 @@ impl TrayIcon {
                 LRESULT(0)
             }
             windows::Win32::UI::WindowsAndMessaging::WM_LBUTTONUP => {
-                // Toggle Vietnamese / English mode directly
-                let is_viet = toggle_vietnamese_mode();
-                self.update_mode(is_viet);
+                // Toggle Vietnamese / English mode directly (wnd_proc handles update_mode via WM_APP_MODE_TOGGLED)
+                toggle_vietnamese_mode();
                 LRESULT(0)
             }
             _ => LRESULT(0),
@@ -139,8 +138,7 @@ impl TrayIcon {
 
             match cmd.0 as usize {
                 IDM_TOGGLE_MODE => {
-                    let is_viet = toggle_vietnamese_mode();
-                    self.update_mode(is_viet);
+                    toggle_vietnamese_mode();
                 }
                 IDM_EXIT => {
                     PostQuitMessage(0);
