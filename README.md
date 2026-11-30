@@ -3,8 +3,8 @@
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-1.75%2B-orange.svg)](https://www.rust-lang.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64-lightgrey.svg)]()
-[![Binary Size](https://img.shields.io/badge/Size-~182%20KB-success.svg)]()
-[![Tests](https://img.shields.io/badge/Tests-30%2F30%20Passing-brightgreen.svg)]()
+[![Binary Size](https://img.shields.io/badge/Size-~181%20KB-success.svg)]()
+[![Tests](https://img.shields.io/badge/Tests-33%2F33%20Passing-brightgreen.svg)]()
 
 **[Tiếng Việt](#tiếng-việt) | [English](#english)**
 
@@ -29,7 +29,7 @@
 
 **TelexRS** là bộ gõ tiếng Việt (Telex) mã nguồn mở, được viết hoàn toàn bằng ngôn ngữ lập trình **Rust** cho hệ điều hành Windows x64. Dự án hướng tới tiêu chí: **siêu nhẹ, tốc độ phản hồi cực nhanh, không phụ thuộc thư viện ngoài (zero external DLL/C-runtime dependencies)** và xuất chuẩn ký tự **Unicode dựng sẵn (NFC)** nguyên bản.
 
-- **Kích thước siêu nhỏ gọn:** Tệp thực thi độc lập (standalone `.exe`) chỉ khoảng **~182 KB** (186.368 bytes ở bản release), không cần cài đặt, không cần .NET Framework hay Visual C++ Redistributable.
+- **Kích thước siêu nhỏ gọn:** Tệp thực thi độc lập (standalone `.exe`) chỉ khoảng **~181 KB** (185.856 bytes ở bản release), không cần cài đặt, không cần .NET Framework hay Visual C++ Redistributable.
 - **Bộ nhớ siêu nhẹ & Ổn định (RAM ~2–4 MB):** Khởi tạo lười UI Automation (Lazy UIA) với bộ lọc nhanh Win32 class `GetClassNameW` (chỉ kích hoạt UIA khi người dùng thực sự focus vào Chrome/Edge/Firefox), hot path tái sử dụng bộ đệm zero-heap-allocation, và cơ chế One-Shot Working Set Trim tự động thu hồi bộ nhớ sau 2.5s khởi động mà không cần phụ thuộc `psapi.dll`.
 - **Không inject DLL:** Chạy hoàn toàn dưới dạng tiến trình nền độc lập thông qua Win32 Low-Level Hooks (`WH_KEYBOARD_LL`, `WH_MOUSE_LL`).
 - **Unicode NFC chuẩn mực (Zero AI Token Bloat):** Tạo trực tiếp các ký tự tiếng Việt dựng sẵn (pre-composed NFC), tuyệt đối không sinh ký tự tổ hợp rời rạc (NFD combining marks `U+0300..=U+036F`) hay các ký tự ẩn độ rộng bằng không (`U+200B`, `U+2060`, `U+FEFF`). Điều này giúp tránh triệt để tình trạng phình to token (token bloat) hoặc lỗi xử lý ngữ cảnh khi nhập liệu vào các mô hình AI/LLM (ChatGPT, Claude, Gemini, Cursor, Copilot).
@@ -77,6 +77,10 @@ Dự án đã khảo sát và đối chiếu trực tiếp các tệp mã nguồ
    - **Đồng bộ nguyên tử `raw_chars` và `keystrokes` khi hoàn tác phím kép:** Triệt tiêu hoàn toàn lỗi nhân bản phím gõ thô khi kích hoạt Rollback sau đó (*wwanna* -> *wanna*, *boook* -> *book*, *seeed* -> *seed*, *assk* -> *ask*, *owwl* -> *owl*, *ddday* -> *dday*).
    - **Bảo vệ ký tự `w` thô ở đầu từ sau hoàn tác:** Khi gõ `ww` trả về `w`, từ ngoại lai tiếp theo bắt đầu bằng `w` (*was, war, word, world*) được nhận diện chuẩn xác và bảo vệ không bị biến âm ngược thành `ư`.
    - **Gắn thẻ nguồn gốc phím gõ (Origin-Tagged Keystrokes):** Mỗi phím gõ trong bộ đệm mang thẻ nguồn gốc (`Char`, `Modifier`, `Tone`), giúp thao tác `Backspace` xóa lùi chính xác theo ký tự logic hiển thị, loại bỏ triệt để phím ma tồn đọng (*dlike, atime, toime*).
+11. **Gõ tự do vị trí phím dấu Telex & Đồng bộ xóa lùi nhiều từ (Free-Tone Telex Order & Multi-Word Backspace Sync):**
+   - **Hỗ trợ gõ dấu trước nguyên âm cuối:** Cho phép gõ phím dấu ngay sau nguyên âm đầu (`casi` -> `cái`, `baso` -> `báo`, `taif` -> `tài`, `tufy` -> `tuỳ`, `qusy` -> `quý`) mà không bị cơ chế Smart English rollback nhầm thành ký tự tiếng Anh.
+   - **Bảo toàn từ tiếng Anh đối chứng:** Các từ tiếng Anh có cấu trúc tương tự nhưng khép kín (*case, basic, music, lose, more, busy, casino*) vẫn được bảo toàn nguyên bản thông qua ma trận đối chứng vần.
+   - **Đồng bộ khoảng trắng ranh giới từ khi Backspace:** Lưu vết số lượng dấu cách đứng trước từng từ (`leading_separators`) trong `HistoryBuffer`, triệt tiêu hoàn toàn lỗi chập chuỗi, nuốt chữ hoặc hỏng dòng văn bản khi xóa lùi xuyên qua nhiều từ và gõ lại (sửa dứt điểm trường hợp xóa đoạn *"chẳng nắng"* rồi gõ lại không bị lỗi từ *"ngày"* đứng trước).
 
 ---
 
@@ -147,7 +151,7 @@ Dự án đã khảo sát và đối chiếu trực tiếp các tệp mã nguồ
    - Toàn bộ hot path gõ phím và thuật toán bỏ dấu tiếng Việt sử dụng thread-local reusable buffer và mảng cố định trên stack (`build_normal_inputs_into`), triệt tiêu hoàn toàn việc cấp phát heap liên tục khi gõ nhanh.
    - Sau khi khởi động 2.5 giây, một timer duy nhất kích hoạt gọi `SetProcessWorkingSetSizeEx` từ `kernel32.dll` rồi tự hủy vĩnh viễn, thu hồi các trang nhớ khởi động đưa RAM hiển thị về ~2–4 MB mà không cần phụ thuộc `psapi.dll`.
 7. **Nhúng siêu dữ liệu PE Version Resource chuẩn Windows (PE Version Info):**
-   - Tệp nhúng sẵn siêu dữ liệu định danh trực tiếp vào Portable Executable (`build.rs` kết hợp `winresource`): hiển thị chi tiết tên sản phẩm (`TelexRS`), mô tả file, tác giả (`Phạm Ngọc Trí (NPTBuy)`), bản quyền GNU GPL v3.0 và phiên bản đồng bộ `0.1.6` trong Windows File Properties -> Details và Task Manager mà không cần chứng chỉ số tự ký.
+   - Tệp nhúng sẵn siêu dữ liệu định danh trực tiếp vào Portable Executable (`build.rs` kết hợp `winresource`): hiển thị chi tiết tên sản phẩm (`TelexRS`), mô tả file, tác giả (`Phạm Ngọc Trí (NPTBuy)`), bản quyền GNU GPL v3.0 và phiên bản đồng bộ `0.1.7` trong Windows File Properties -> Details và Task Manager mà không cần chứng chỉ số tự ký.
 8. **Nhận diện từ tiếng Anh thông minh & Tự động hoàn tác (Smart English Detection & Retroactive Rollback):**
    - Phân tích hình thái âm tiết thuần túy (Pure Phonotactics) với độ trễ 0ms, không phụ thuộc từ điển ngoài nặng nề hay mô hình AI cồng kềnh.
    - Kết hợp kiểm tra phụ âm đầu, phụ âm cuối, cấu trúc nguyên âm V-C-V, dấu thanh trên phụ âm tắc và quy tắc đặt tên camelCase/PascalCase trong lập trình.
@@ -238,7 +242,7 @@ Dự án tuân thủ nghiêm ngặt và trân trọng quyền tác giả đối 
 
 **TelexRS** is an open-source, lightweight, high-performance Vietnamese Input Method Editor (IME) written purely in **Rust** for Windows x64. The project is engineered for: **minimal binary footprint, blazing-fast input response, zero external DLL or C-runtime dependencies**, and **strict pre-composed NFC Unicode output**.
 
-- **Ultra-Compact Footprint:** Standalone binary size is only **~182 KB** (186,368 bytes in release build), requiring no installer, no .NET Framework, and no Visual C++ Redistributable runtime.
+- **Ultra-Compact Footprint:** Standalone binary size is only **~181 KB** (185,856 bytes in release build), requiring no installer, no .NET Framework, and no Visual C++ Redistributable runtime.
 - **Ultra-Lean Memory Footprint (RAM ~2–4 MB):** Lazy UI Automation with fast Win32 class pre-filtering (`GetClassNameW`), zero-heap-allocation reusable hot-path buffers, and a clean one-shot Working Set trim via `kernel32.dll` 2.5s post-startup (zero `psapi.dll` dependency).
 - **Zero DLL Injection:** Operates entirely as a clean, in-process background application using standard Win32 Low-Level Hooks (`WH_KEYBOARD_LL`, `WH_MOUSE_LL`).
 - **Strict Pre-composed NFC Unicode (Zero AI Token Bloat):** Generates true pre-composed NFC Unicode code points directly. It strictly avoids decomposed combining marks (NFD `U+0300..=U+036F`) and zero-width invisible characters (`U+200B`, `U+2060`, `U+FEFF`), eliminating token bloat and context corruption when prompting AI/LLM tools (ChatGPT, Claude, Gemini, Cursor, Copilot).
@@ -286,6 +290,10 @@ This project inspected and cross-referenced official reference source code from 
    - **Atomic resync of `raw_chars` and `keystrokes` on double-key undo:** Completely eliminates ghost keystroke duplication when rollback is subsequently triggered (*wwanna* -> *wanna*, *boook* -> *book*, *seeed* -> *seed*, *assk* -> *ask*, *owwl* -> *owl*, *ddday* -> *dday*).
    - **Literal initial `'w'` foreign consonant preservation:** Typing `ww` yields literal `w`, keeping subsequent English words starting with `w` (*was, war, word, world*) intact without accidental transformation to `ư`.
    - **Origin-tagged keystrokes (`TaggedKeystroke`):** Exact backspace alignment according to character origins (`Char`, `Modifier`, `Tone`), eliminating phantom keystrokes (*dlike, atime, toime*), mid-word tone drift, and stale snapshot artifacts.
+11. **Free-Tone Telex Typing Order & Multi-Word Backspace Buffer Sync:**
+   - **Free-tone vowel placement:** Allows typing tone markers right after the initial vowel (`casi` -> `cái`, `baso` -> `báo`, `taif` -> `tài`, `tufy` -> `tuỳ`, `qusy` -> `quý`) without false-positive English rollback.
+   - **Contrastive English protection:** English words (*case, basic, music, lose, more, busy, casino*) are reliably preserved via closed rhyme phonotactics verification.
+   - **Leading separator tracking on multi-word Backspace:** Tracks leading whitespace count (`leading_separators`) for each committed word in `HistoryBuffer`, completely eliminating buffer corruption and word-merging bugs when deleting back across multiple words and retyping.
 
 ---
 
@@ -356,7 +364,7 @@ This project inspected and cross-referenced official reference source code from 
    - Normal typing transforms and syllable tone adjustments use thread-local reusable buffers and stack-allocated arrays (`build_normal_inputs_into`), eliminating runtime heap allocations during fast typing.
    - Exactly 2.5 seconds after startup, a one-shot hidden-window timer triggers `SetProcessWorkingSetSizeEx` from `kernel32.dll` (no `psapi.dll` dependency) and immediately disarms itself, reclaiming one-time startup initialization pages and dropping resident RAM to ~2–4 MB.
 7. **Native Windows PE Version Resource Metadata (PE Version Info):**
-   - Embedded PE metadata directly in the executable via `build.rs` and `winresource`: surfaces full product details (`TelexRS`), file description, author (`Phạm Ngọc Trí (NPTBuy)`), GNU GPL v3.0 copyright, and synced version `0.1.6` in Windows File Properties -> Details and Task Manager without requiring self-signed digital certificates.
+   - Embedded PE metadata directly in the executable via `build.rs` and `winresource`: surfaces full product details (`TelexRS`), file description, author (`Phạm Ngọc Trí (NPTBuy)`), GNU GPL v3.0 copyright, and synced version `0.1.7` in Windows File Properties -> Details and Task Manager without requiring self-signed digital certificates.
 8. **Smart English Detection & Retroactive Rollback (Zero-Latency Phonotactics):**
    - Zero-delay, zero-allocation syllable phonotactics validation requiring neither bloated external dictionary files nor heavy local ML models.
    - Integrates initial cluster filtering, invalid final consonant checks, V-C-V structure detection, stop-consonant tone validity, and programming camelCase/PascalCase awareness.
@@ -385,7 +393,7 @@ This project inspected and cross-referenced official reference source code from 
 ```powershell
 cargo test
 ```
-All **30 automated tests** (29 unit & regression tests covering character mappings, syllable parsing, word history, undo/rollback resync, origin-tagged backspace, browser pre-filtering, zero-allocation buffers, UniKey-compliant `z` handling, smart English word detection with retroactive rollback, deterministic state-sync fuzzing, and clean NFC compliance, plus 1 comprehensive E2E typing-test integration harness) execute and pass.
+All **33 automated tests** (32 unit, regression & fuzz tests covering character mappings, syllable parsing, word history, undo/rollback resync, origin-tagged backspace, browser pre-filtering, zero-allocation buffers, UniKey-compliant `z` handling, smart English word detection with retroactive rollback, deterministic state-sync fuzzing, free-tone vowel order contrast, cross-space delete/retype, and clean NFC compliance, plus 1 comprehensive E2E typing-test integration harness) execute and pass.
 
 #### Building the Standalone Release Binary:
 ```powershell
