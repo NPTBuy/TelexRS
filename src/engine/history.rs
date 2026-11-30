@@ -37,6 +37,7 @@ pub struct WordSnapshot {
     pub current_display: String,
     pub keystrokes: Vec<TaggedKeystroke>,
     pub is_non_vietnamese: bool,
+    pub leading_separators: usize,
 }
 
 /// Format raw keystrokes into a destination String buffer without new heap allocations

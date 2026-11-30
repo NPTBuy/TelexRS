@@ -638,6 +638,145 @@ mod tests {
     }
 
     #[test]
+    fn test_cross_space_delete_and_retype_preserves_previous_word() {
+        let mut engine = TelexEngine::new();
+
+        let type_seq = |eng: &mut TelexEngine, out: &mut String, s: &str| {
+            for ch in s.chars() {
+                if ch == ' ' {
+                    eng.commit_current_word();
+                    out.push(' ');
+                    continue;
+                }
+                match eng.process_char(ch) {
+                    EngineAction::PassThrough => out.push(ch),
+                    EngineAction::Transform {
+                        delete_count,
+                        replacement,
+                    } => {
+                        for _ in 0..delete_count {
+                            out.pop();
+                        }
+                        out.push_str(&replacement);
+                    }
+                    EngineAction::Reset => out.push(ch),
+                }
+            }
+        };
+        let bs = |eng: &mut TelexEngine, out: &mut String, n: usize| {
+            for _ in 0..n {
+                out.pop();
+                eng.backspace();
+            }
+        };
+
+        let mut screen = String::new();
+        // 1. Type "một ngày chẳng nắng"
+        type_seq(&mut engine, &mut screen, "mootj ngayf chawrng nawsng");
+        assert_eq!(screen, "một ngày chẳng nắng");
+
+        // 2. Delete "chẳng nắng" leaving trailing space after "ngày": "một ngày "
+        bs(&mut engine, &mut screen, 4); // "nắng"
+        bs(&mut engine, &mut screen, 1); // space before "nắng" -> pops "chẳng"
+        bs(&mut engine, &mut screen, 5); // "chẳng"
+        assert_eq!(screen, "một ngày ");
+
+        // 3. Type an extra space then delete it -> must NOT pop "ngày" while space remains on screen
+        type_seq(&mut engine, &mut screen, " ");
+        assert_eq!(screen, "một ngày  ");
+        bs(&mut engine, &mut screen, 1);
+        assert_eq!(screen, "một ngày ");
+        assert!(engine.raw_chars.is_empty());
+
+        // 4. Retype "chẳng" -> "một ngày chẳng" (no "ngayfchawrng" merge/rollback!)
+        type_seq(&mut engine, &mut screen, "chawrng");
+        assert_eq!(screen, "một ngày chẳng");
+
+        // 5. Delete space after "ngày" (after deleting "chẳng") and re-space before typing
+        bs(&mut engine, &mut screen, 5); // "chẳng"
+        bs(&mut engine, &mut screen, 1); // space after "ngày" -> pops "ngày"
+        assert_eq!(screen, "một ngày");
+        assert_eq!(engine.current_display, "ngày");
+        type_seq(&mut engine, &mut screen, " chawrng");
+        assert_eq!(screen, "một ngày chẳng");
+    }
+
+    #[test]
+    fn test_free_tone_vowel_matrix_and_english_contrast() {
+        // Free-tone Vietnamese (tone typed immediately after main vowel)
+        assert_eq!(type_word("casi"), "cái");
+        assert_eq!(type_word("cais"), "cái");
+        assert_eq!(type_word("tasi"), "tái");
+        assert_eq!(type_word("masi"), "mái");
+        assert_eq!(type_word("lasi"), "lái");
+        assert_eq!(type_word("mafi"), "mài");
+        assert_eq!(type_word("gasi"), "gái");
+        assert_eq!(type_word("quasi"), "quái");
+        assert_eq!(type_word("quais"), "quái");
+        assert_eq!(type_word("qusy"), "quý");
+        assert_eq!(type_word("qufy"), "quỳ");
+        assert_eq!(type_word("qusa"), "quá");
+        assert_eq!(type_word("giari"), "giải");
+        assert_eq!(type_word("gisa"), "giá");
+        assert_eq!(type_word("baso"), "báo");
+        assert_eq!(type_word("casu"), "cáu");
+        assert_eq!(type_word("casy"), "cáy");
+        assert_eq!(type_word("casau"), "cấu");
+        assert_eq!(type_word("beso"), "béo");
+        assert_eq!(type_word("nosi"), "nói");
+        assert_eq!(type_word("tosi"), "tói");
+        assert_eq!(type_word("toosi"), "tối");
+        assert_eq!(type_word("tosoi"), "tối");
+        assert_eq!(type_word("mowsi"), "mới");
+        assert_eq!(type_word("tusi"), "túi");
+        assert_eq!(type_word("musa"), "múa");
+        assert_eq!(type_word("mufa"), "mùa");
+        assert_eq!(type_word("misa"), "mía");
+        assert_eq!(type_word("suwra"), "sửa");
+        assert_eq!(type_word("cuowsi"), "cưới");
+        assert_eq!(type_word("nguowfi"), "người");
+        assert_eq!(type_word("tufy"), "tuỳ");
+        assert_eq!(type_word("thusy"), "thuý");
+        assert_eq!(type_word("hury"), "huỷ");
+        assert_eq!(type_word("luxy"), "luỹ");
+        assert_eq!(type_word("khore"), "khoẻ");
+        assert_eq!(type_word("xofe"), "xoè");
+        assert_eq!(type_word("nhofe"), "nhoè");
+
+        // English contrast words MUST still roll back cleanly
+        assert_eq!(type_word("case"), "case");
+        assert_eq!(type_word("safe"), "safe");
+        assert_eq!(type_word("base"), "base");
+        assert_eq!(type_word("more"), "more");
+        assert_eq!(type_word("core"), "core");
+        assert_eq!(type_word("lose"), "lose");
+        assert_eq!(type_word("rose"), "rose");
+        assert_eq!(type_word("nose"), "nose");
+        assert_eq!(type_word("hose"), "hose");
+        assert_eq!(type_word("tore"), "tore");
+        assert_eq!(type_word("chore"), "chore");
+        assert_eq!(type_word("use"), "use");
+        assert_eq!(type_word("cure"), "cure");
+        assert_eq!(type_word("pure"), "pure");
+        assert_eq!(type_word("rise"), "rise");
+        assert_eq!(type_word("wise"), "wise");
+        assert_eq!(type_word("fire"), "fire");
+        assert_eq!(type_word("life"), "life");
+        assert_eq!(type_word("wife"), "wife");
+        assert_eq!(type_word("busy"), "busy");
+        assert_eq!(type_word("bury"), "bury");
+        assert_eq!(type_word("basic"), "basic");
+        assert_eq!(type_word("basin"), "basin");
+        assert_eq!(type_word("music"), "music");
+        assert_eq!(type_word("posit"), "posit");
+        assert_eq!(type_word("casio"), "casio");
+        assert_eq!(type_word("casino"), "casino");
+        assert_eq!(type_word("mains"), "mains");
+        assert_eq!(type_word("pains"), "pains");
+        assert_eq!(type_word("coins"), "coins");
+    }
+
+    #[test]
     fn test_cross_space_restoration() {
         let mut engine = TelexEngine::new();
         let mut output = String::new();

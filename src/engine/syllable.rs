@@ -54,30 +54,31 @@ pub fn select_tone_vowel_index(chars: &[(char, bool)], vowel_indices: &[usize]) 
     vowel_indices[0]
 }
 
-/// Apply tone to an in-place slice of `(char, bool)`
-fn apply_tone_to_slice(chars: &mut [(char, bool)], tone: Tone) {
-    // 1. Identify initial consonant edge cases: 'qu' and 'gi'
-    let mut vowel_start_idx = 0;
-    let len = chars.len();
-
-    if len >= 2 {
+/// Determine starting index of rhyme vowels, skipping 'qu' and 'gi' initial clusters
+pub(crate) fn rhyme_vowel_start(chars: &[(char, bool)]) -> usize {
+    if chars.len() >= 2 {
         let c0 = chars[0].0;
         let c1 = chars[1].0;
 
         // 'qu': 'u' is part of initial consonant cluster
         if (c0 == 'q' || c0 == 'Q') && (c1 == 'u' || c1 == 'U' || c1 == 'ư' || c1 == 'Ư') {
-            vowel_start_idx = 2; // Vowels start AFTER 'qu'
+            return 2;
         }
         // 'gi': if followed by another vowel, 'i' is part of initial consonant
-        else if (c0 == 'g' || c0 == 'G') && (c1 == 'i' || c1 == 'I') {
-            let has_another_vowel = chars[2..].iter().any(|&(c, _)| is_vowel_char(c));
-            if has_another_vowel {
-                vowel_start_idx = 2; // Vowels start AFTER 'gi'
-            } else {
-                vowel_start_idx = 1; // 'i' is the vowel!
-            }
+        if (c0 == 'g' || c0 == 'G')
+            && (c1 == 'i' || c1 == 'I')
+            && chars[2..].iter().any(|&(c, _)| is_vowel_char(c))
+        {
+            return 2;
         }
     }
+    0
+}
+
+/// Apply tone to an in-place slice of `(char, bool)`
+fn apply_tone_to_slice(chars: &mut [(char, bool)], tone: Tone) {
+    // 1. Identify initial consonant edge cases: 'qu' and 'gi'
+    let vowel_start_idx = rhyme_vowel_start(chars);
 
     // 2. Collect vowel indices in rhyme (stack-allocated buffer - zero heap allocation)
     let mut vowel_indices = [0usize; 8];
