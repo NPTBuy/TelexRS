@@ -131,6 +131,7 @@ impl<M: InputMethod> ImeEngine<M> {
                 current_display: self.current_display.clone(),
                 keystrokes: self.keystrokes.clone(),
                 is_non_vietnamese: self.is_non_vietnamese,
+                leading_separators: self.trailing_separators,
             });
             self.reset();
             self.trailing_separators = 1;
@@ -276,16 +277,17 @@ impl<M: InputMethod> ImeEngine<M> {
         } else if !self.history.is_empty() {
             if self.trailing_separators > 1 {
                 self.trailing_separators -= 1;
+            } else if let Some(last_word) = self.history.pop() {
+                self.raw_chars = last_word.raw_chars;
+                self.tone = last_word.tone;
+                self.last_modifier = last_word.last_modifier;
+                self.current_display = last_word.current_display;
+                self.keystrokes = last_word.keystrokes;
+                self.is_non_vietnamese = last_word.is_non_vietnamese;
+                // Restore separator count before this word so deleting it does not lose earlier spaces
+                self.trailing_separators = last_word.leading_separators;
             } else {
                 self.trailing_separators = 0;
-                if let Some(last_word) = self.history.pop() {
-                    self.raw_chars = last_word.raw_chars;
-                    self.tone = last_word.tone;
-                    self.last_modifier = last_word.last_modifier;
-                    self.current_display = last_word.current_display;
-                    self.keystrokes = last_word.keystrokes;
-                    self.is_non_vietnamese = last_word.is_non_vietnamese;
-                }
             }
         } else {
             self.trailing_separators = 0;
@@ -309,8 +311,6 @@ impl<M: InputMethod> ImeEngine<M> {
             self.commit_current_word();
             return EngineAction::Reset;
         }
-
-        self.trailing_separators = 0;
 
         let is_upper = ch.is_uppercase();
         let lower = ch.to_ascii_lowercase();
@@ -410,7 +410,8 @@ impl<M: InputMethod> ImeEngine<M> {
         }
 
         build_syllable_with_tone_into(&self.raw_chars, self.tone, &mut self.scratch_display);
-        let action = self.compute_action(&self.scratch_display, false);
+        let force_transform = self.tone != Tone::None && !self.scratch_display.ends_with(ch);
+        let action = self.compute_action(&self.scratch_display, force_transform);
         std::mem::swap(&mut self.current_display, &mut self.scratch_display);
         action
     }
